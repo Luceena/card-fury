@@ -1,8 +1,9 @@
-import { canPlay, cardById, COLORS, type Card, type Color, type RoomRules } from "@card-fury/rules";
-import { useEffect, useRef, useState } from "react";
+import { canPlay, cardById, COLORS, needsTarget, type Card, type Color, type RoomRules } from "@card-fury/rules";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CardBack, CardFace, ColorShape } from "./CardFace.tsx";
 import type { GameRoom, RoomState } from "./connection.ts";
-import { cardName, COLOR_NAMES } from "./labels.ts";
+import { movedHands } from "./tableEvents.ts";
+import { cardName, cardsText, COLOR_NAMES } from "./labels.ts";
 import { ReactionBubble, ReactionPicker, useReactions, type ReactionsById } from "./Reactions.tsx";
 import { setMuted, useMuted } from "./sound.ts";
 import { useRequest } from "./useRequest.ts";
@@ -30,17 +31,17 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
   const hand = sortHand(me.hand ?? []);
   const isPlayable = (card: Card) => myTurn && canPlay(card, table) && (drawnId < 0 || card.id === drawnId);
 
-  // A escolha de cor perde o sentido se a vez passar enquanto ela está aberta.
+  // A escolha de cor ou de pessoa perde o sentido se a vez passar enquanto ela está aberta.
   const chosenIsPlayable = choosing !== null && isPlayable(choosing);
 
   function tapCard(card: Card) {
     if (!myTurn) return refuse("Espere a sua vez.");
-    if (isPlayable(card) && !("color" in card)) return setChoosing(card);
+    if (isPlayable(card) && (!("color" in card) || (needsTarget(card, state.rules as RoomRules) && hand.length > 1))) return setChoosing(card);
     void attempt(room.request("play", { cardId: card.id }));
   }
 
-  function chooseColor(next: Color) {
-    if (choosing) void attempt(room.request("play", { cardId: choosing.id, color: next }));
+  function finishChoice(choice: { color: Color } | { targetId: string }) {
+    if (choosing) void attempt(room.request("play", { cardId: choosing.id, ...choice }));
     setChoosing(null);
   }
 
@@ -60,6 +61,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
             connected={state.players[id]!.connected}
             hasTurn={state.turnId === id}
             reaction={reactions[id]}
+            swappedHands={movedHands(state)}
             onAccuse={
               state.unannouncedId === id ? () => attempt(room.request("accuse", { targetId: id })) : undefined
             }
@@ -129,7 +131,23 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
         </ul>
       </section>
 
-      {chosenIsPlayable && <ColorPicker onChoose={chooseColor} onCancel={() => setChoosing(null)} />}
+      {chosenIsPlayable && (
+        <Picker title={"color" in choosing ? "Trocar de mão com quem?" : "Escolha a cor"} onCancel={() => setChoosing(null)}>
+          {"color" in choosing
+            ? opponents.map((id) => (
+                <button key={id} onClick={() => finishChoice({ targetId: id })}>
+                  {state.players[id]!.nickname}
+                  <small>{cardsText(state.players[id]!.cardCount)}</small>
+                </button>
+              ))
+            : COLORS.map((next) => (
+                <button key={next} data-color={next} onClick={() => finishChoice({ color: next })}>
+                  <ColorShape color={next} size={32} />
+                  {COLOR_NAMES[next]}
+                </button>
+              ))}
+        </Picker>
+      )}
     </main>
   );
 
@@ -177,9 +195,9 @@ function TurnClock({ seconds, limit }: { seconds: number; limit: number }) {
   );
 }
 
-function Opponent(props: { nickname: string; cardCount: number; connected: boolean; hasTurn: boolean; reaction?: ReactionsById[string]; onAccuse?: () => void }) {
-  const { nickname, cardCount, connected, hasTurn, reaction, onAccuse } = props;
-  const gained = useGain(cardCount);
+function Opponent(props: { nickname: string; cardCount: number; connected: boolean; hasTurn: boolean; reaction?: ReactionsById[string]; swappedHands: boolean; onAccuse?: () => void }) {
+  const { nickname, cardCount, connected, hasTurn, reaction, swappedHands, onAccuse } = props;
+  const gained = useGain(cardCount, swappedHands);
   return (
     <li className="opponent" aria-current={hasTurn || undefined}>
       <ReactionBubble reaction={reaction} />
@@ -202,14 +220,15 @@ function Opponent(props: { nickname: string; cardCount: number; connected: boole
   );
 }
 
-/** Quantas cartas a pessoa acabou de receber, para mostrar o efeito de um +2 ou +4. */
-function useGain(count: number) {
+/** Quantas cartas a pessoa acabou de comprar. Receber a mão de outra não é comprar. */
+function useGain(count: number, swappedHands: boolean) {
   const previous = useRef(count);
   const [gain, setGain] = useState<{ key: number; amount: number } | null>(null);
   useEffect(() => {
     const amount = count - previous.current;
     previous.current = count;
-    if (amount > 0) setGain((last) => ({ key: (last?.key ?? 0) + 1, amount }));
+    if (amount > 0 && !swappedHands) setGain((last) => ({ key: (last?.key ?? 0) + 1, amount }));
+    // Só importa se houve troca no momento em que a contagem muda.
   }, [count]);
   return gain;
 }
@@ -222,20 +241,13 @@ function Direction({ clockwise }: { clockwise: boolean }) {
   );
 }
 
-function ColorPicker({ onChoose, onCancel }: { onChoose: (color: Color) => void; onCancel: () => void }) {
+function Picker({ title, onCancel, children }: { title: string; onCancel: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current?.showModal(), []);
   return (
     <dialog ref={dialog} className="picker" onClose={onCancel} aria-labelledby="picker-title">
-      <h2 id="picker-title">Escolha a cor</h2>
-      <div className="picker-colors">
-        {COLORS.map((color) => (
-          <button key={color} data-color={color} onClick={() => onChoose(color)}>
-            <ColorShape color={color} size={32} />
-            {COLOR_NAMES[color]}
-          </button>
-        ))}
-      </div>
+      <h2 id="picker-title">{title}</h2>
+      <div className="picker-options">{children}</div>
       <button className="quiet" onClick={onCancel}>
         Jogar outra carta
       </button>

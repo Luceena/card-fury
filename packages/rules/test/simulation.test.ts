@@ -3,15 +3,17 @@ import { applyAction, canPlay, COLORS, createGame, DECK_SIZE, ROOM_RULE_OPTIONS,
 import type { Action, Game, Random, RoomRules } from "../src/index.ts";
 import { seeded } from "./helpers.ts";
 
-const GAMES_PER_SETUP = 20;
+const GAMES_PER_SETUP = 10;
 const MAX_ACTIONS = 20_000;
 
 const setups = ROOM_RULE_OPTIONS.stacking.flatMap((stacking) =>
   ROOM_RULE_OPTIONS.draw.flatMap((draw) =>
-    ROOM_RULE_OPTIONS.handSize.flatMap((handSize) =>
-      ROOM_RULE_OPTIONS.lastCardPenalty.map(
-        // O tempo por jogada é contado pelo servidor e não muda as regras.
-        (lastCardPenalty): RoomRules => ({ stacking, draw, handSize, lastCardPenalty, turnSeconds: 0 }),
+    ROOM_RULE_OPTIONS.swapHands.flatMap((swapHands) =>
+      ROOM_RULE_OPTIONS.handSize.flatMap((handSize) =>
+        ROOM_RULE_OPTIONS.lastCardPenalty.map(
+          // O tempo por jogada é contado pelo servidor e não muda as regras.
+          (lastCardPenalty): RoomRules => ({ stacking, draw, swapHands, handSize, lastCardPenalty, turnSeconds: 0 }),
+        ),
       ),
     ),
   ),
@@ -36,7 +38,8 @@ function choose(game: Game, random: Random): Action {
     (card) => canPlay(card, tableOf(game)) && (game.drawnCardId === null || card.id === game.drawnCardId),
   );
   if (playable.length > 0) {
-    return { type: "play", playerId: player.id, cardId: pick(playable).id, color: pick(COLORS) };
+    const targetId = pick(game.players.filter((p) => p !== player)).id;
+    return { type: "play", playerId: player.id, cardId: pick(playable).id, color: pick(COLORS), targetId };
   }
   return { type: "draw", playerId: player.id };
 }

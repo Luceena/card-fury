@@ -49,10 +49,10 @@ export function table(setup: {
 export const handOf = (game: Game, id: string) => game.players.find((p) => p.id === id)!.hand.map(nameOf);
 export const turnOf = (game: Game) => game.players[game.turn]!.id;
 
-export function play(game: Game, playerId: string, name: string, color?: Color): Action {
+export function play(game: Game, playerId: string, name: string, color?: Color, targetId?: string): Action {
   const card = game.players.find((p) => p.id === playerId)!.hand.find((c) => nameOf(c) === name);
   if (!card) throw new Error(`${playerId} não tem "${name}"`);
-  return { type: "play", playerId, cardId: card.id, color };
+  return { type: "play", playerId, cardId: card.id, color, targetId };
 }
 
 export function act(game: Game, action: Action): Game {

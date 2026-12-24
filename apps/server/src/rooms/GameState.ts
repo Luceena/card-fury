@@ -22,6 +22,7 @@ export type Player = SchemaType<typeof Player>;
 export const Rules = schema({
   stacking: t.boolean().default(CLASSIC_RULES.stacking),
   draw: t.string().default(CLASSIC_RULES.draw),
+  swapHands: t.boolean().default(CLASSIC_RULES.swapHands),
   handSize: t.uint8().default(CLASSIC_RULES.handSize),
   turnSeconds: t.uint8().default(CLASSIC_RULES.turnSeconds),
   lastCardPenalty: t.uint8().default(CLASSIC_RULES.lastCardPenalty),
@@ -46,6 +47,8 @@ export const GameState = schema({
   color: t.string().default(""),
   pendingDraw: t.uint8().default(0),
   drawPileCount: t.uint8().default(0),
+  /** Com quem a mão acabou de ser trocada por um 7. */
+  swappedWithId: t.string().default(""),
   /** Quem ficou com uma carta e ainda não avisou. */
   unannouncedId: t.string().default(""),
   winnerId: t.string().default(""),

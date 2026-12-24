@@ -93,6 +93,11 @@ export const cardSound: Sound = (audio, out) => {
   tone(audio, out, { from: 190, to: 90, seconds: 0.12, volume: 0.5 });
 };
 
+export const swapSound: Sound = (audio, out) => {
+  noise(audio, out, { from: 900, to: 6000, seconds: 0.3, volume: 0.6 });
+  noise(audio, out, { at: 0.24, from: 6000, to: 700, seconds: 0.35, volume: 0.7 });
+};
+
 export const drawSound: Sound = (audio, out) => noise(audio, out, { from: 4000, to: 1200, seconds: 0.18, volume: 0.7 });
 
 export const turnSound: Sound = (audio, out) => {

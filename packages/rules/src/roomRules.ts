@@ -4,6 +4,8 @@ export const ROOM_RULE_OPTIONS = {
   stacking: [false, true],
   /** Quanto se compra na própria vez. */
   draw: ["one", "untilPlayable"],
+  /** 7 troca a mão com quem o jogador escolher; 0 faz as mãos rodarem no sentido do jogo. */
+  swapHands: [false, true],
   handSize: [5, 7, 10],
   /** 0 significa sem limite. */
   turnSeconds: [0, 15, 30, 60],
@@ -18,6 +20,7 @@ export type RoomRules = {
 export const CLASSIC_RULES: RoomRules = {
   stacking: false,
   draw: "one",
+  swapHands: false,
   handSize: 7,
   turnSeconds: 30,
   lastCardPenalty: 2,

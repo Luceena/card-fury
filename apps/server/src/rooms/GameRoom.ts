@@ -30,11 +30,12 @@ const JoinOptions = z.object({
 const RulesMessage = z.object({
   stacking: z.literal(ROOM_RULE_OPTIONS.stacking),
   draw: z.literal(ROOM_RULE_OPTIONS.draw),
+  swapHands: z.literal(ROOM_RULE_OPTIONS.swapHands),
   handSize: z.literal(ROOM_RULE_OPTIONS.handSize),
   turnSeconds: z.literal(ROOM_RULE_OPTIONS.turnSeconds),
   lastCardPenalty: z.literal(ROOM_RULE_OPTIONS.lastCardPenalty),
 }).partial();
-const PlayMessage = z.object({ cardId: z.int(), color: z.enum(COLORS).optional() });
+const PlayMessage = z.object({ cardId: z.int(), color: z.enum(COLORS).optional(), targetId: z.string().optional() });
 const AccuseMessage = z.object({ targetId: z.string() });
 const ReactMessage = z.object({ emoji: z.enum(REACTIONS) });
 const RemoveBotMessage = z.object({ botId: z.string() });
@@ -249,12 +250,16 @@ export class GameRoom extends Room<{ state: GameState }> {
       return this.act(null, { type: "accuse", playerId, targetId });
     }
 
-    const next = game.players.at((game.turn + game.direction) % game.players.length)!;
+    const opponents = game.players.slice(1).map((_, i) => {
+      const { id, hand } = game.players.at((game.turn + (i + 1) * game.direction) % game.players.length)!;
+      return { id, cardCount: hand.length };
+    });
     const view = {
       hand: game.players[game.turn]!.hand,
       table: tableOf(game),
       drawnCardId: game.drawnCardId,
-      nextCardCount: next.hand.length,
+      rules: game.rules,
+      opponents,
     };
     this.act(null, { playerId, ...chooseBotMove(view, secureRandom) });
   }

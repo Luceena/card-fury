@@ -121,7 +121,7 @@ button:disabled {
 }
 
 .primary:focus-visible,
-.picker-colors button:focus-visible {
+.picker-options button:focus-visible {
   outline-color: var(--ink);
 }
 
@@ -612,6 +612,24 @@ form .primary {
   font-size: 3rem;
 }
 
+.swap-notice {
+  position: fixed;
+  top: 42%;
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: 90vw;
+  padding: 0.5rem 1.2rem;
+  background: var(--bone);
+  color: var(--ink);
+  clip-path: var(--cut);
+  font: 900 1.9rem/1.1 var(--display);
+  text-align: center;
+  pointer-events: none;
+  translate: -50% -50%;
+  animation: swap-notice 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
 /* Impacto das cartas de compra. --power vai de 0 (+2) a 1 (+12 ou mais). */
 
 .attack {
@@ -827,21 +845,30 @@ form .primary {
   background: rgb(26 12 46 / 0.8);
 }
 
-.picker-colors {
+.picker-options {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
   margin: 1rem 0 0.5rem;
 }
 
-.picker-colors button {
+.picker-options button {
   display: grid;
   place-items: center;
   gap: 0.35rem;
   min-height: 6rem;
-  background: var(--active);
+  background: var(--bone);
   color: var(--ink);
   font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.picker-options button[data-color] {
+  background: var(--active);
+}
+
+.picker-options small {
+  color: inherit;
 }
 
 @media (hover: hover) {
@@ -902,6 +929,13 @@ form .primary {
   }
   100% {
     transform: translateY(-0.8rem);
+    opacity: 0;
+  }
+}
+
+@keyframes swap-notice {
+  from {
+    transform: translateX(-60vw) skewX(-20deg);
     opacity: 0;
   }
 }

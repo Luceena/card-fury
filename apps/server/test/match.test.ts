@@ -71,14 +71,18 @@ async function takeTurn(client: Client) {
   const table = { top: cardById(state.topCardId)!, color: state.color as Color, pendingDraw: state.pendingDraw };
   const options = me.drawnCardId >= 0 ? [me.drawnCardId] : [...me.hand];
   const card = options.map((id) => cardById(id) as Card).find((c) => canPlay(c, table));
-  if (card) await client.request("play", { cardId: card.id, color: COLORS[card.id % 4] });
+  if (card) await client.request("play", {
+      cardId: card.id,
+      color: COLORS[card.id % 4],
+      targetId: [...state.players.keys()].find((id) => id !== client.sessionId),
+    });
   else await client.request("draw");
 }
 
 test("só quem controla a sala muda as regras e começa, com pelo menos 2 jogadores", async () => {
   const { host, clients, settle } = await openRoom(2);
   const guest = clients[1]!;
-  const rules: RoomRules = { stacking: true, draw: "untilPlayable", handSize: 10, turnSeconds: 0, lastCardPenalty: 4 };
+  const rules: RoomRules = { stacking: true, draw: "untilPlayable", swapHands: true, handSize: 10, turnSeconds: 0, lastCardPenalty: 4 };
 
   expect(guest.state.rules.toJSON()).toEqual(CLASSIC_RULES);
   expect(await reasonOf(guest.request("setRules", rules))).toBe("notHost");
@@ -148,7 +152,7 @@ test("quem sai durante a partida deixa a mesa, e quem sobra sozinho vence", asyn
 
 test.each([
   ["regras clássicas", CLASSIC_RULES],
-  ["tudo ligado", { stacking: true, draw: "untilPlayable", handSize: 5, turnSeconds: 0, lastCardPenalty: 4 }],
+  ["tudo ligado", { stacking: true, draw: "untilPlayable", swapHands: true, handSize: 5, turnSeconds: 0, lastCardPenalty: 4 }],
 ] as [string, RoomRules][])(
   "6 jogadores terminam a partida sem ver cartas alheias e pedem revanche: %s",
   async (_name, rules) => {
@@ -294,7 +298,7 @@ test("uma pessoa joga com bots até o fim, sem ver as cartas deles, e pede revan
   room.botPace = 0;
   room.patchRate = 2;
   for (let i = 0; i < 3; i++) await host.request("addBot");
-  await host.request("setRules", { handSize: 5, stacking: true });
+  await host.request("setRules", { handSize: 5, stacking: true, swapHands: true });
 
   for (let match = 0; match < 2; match++) {
     await host.request("start");

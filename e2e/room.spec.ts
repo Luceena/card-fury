@@ -45,7 +45,7 @@ async function takeTurn(page: Page) {
     // Só a borda esquerda fica visível quando as cartas se sobrepõem.
     await playable.first().click({ position: { x: 12, y: 40 }, timeout: 1000 });
     const picker = page.getByRole("dialog");
-    if (await picker.isVisible()) await picker.getByRole("button", { name: "azul" }).click();
+    if (await picker.isVisible()) await picker.locator(".picker-options button").first().click();
   } else {
     await page.getByRole("button", { name: /^Comprar/ }).click();
   }
@@ -73,7 +73,8 @@ test("celular e computador jogam uma partida completa e pedem revanche", async (
 
   await ana.getByRole("group", { name: "Cartas iniciais" }).getByRole("radio", { name: "5" }).click();
   await ana.getByRole("group", { name: "Acumular +2 e +4" }).getByRole("radio", { name: "Sim" }).click();
-  await expect(beto.locator(".rules-summary")).toContainText(/\+4Sim.*Cartas iniciais5/);
+  await ana.getByRole("group", { name: "Trocar as mãos com 7 e 0" }).getByRole("radio", { name: "Sim" }).click();
+  await expect(beto.locator(".rules-summary")).toContainText(/\+4Sim.*7 e 0Sim.*Cartas iniciais5/);
   await ana.getByRole("button", { name: "Começar partida" }).click();
   await expect(ana.locator(".hand li")).toHaveCount(5);
   await expect(beto.locator(".hand li")).toHaveCount(5);

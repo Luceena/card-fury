@@ -3,8 +3,11 @@ import { applyAction, chooseBotMove, createGame, tableOf } from "../src/index.ts
 import type { Action, Game, RoomRules } from "../src/index.ts";
 import { act, play, seeded, table } from "./helpers.ts";
 
-const nextOf = (game: Game) =>
-  game.players[(game.turn + game.direction + game.players.length) % game.players.length]!;
+const opponentsOf = (game: Game) =>
+  game.players
+    .slice(1)
+    .map((_, i) => game.players.at((game.turn + (i + 1) * game.direction) % game.players.length)!)
+    .map(({ id, hand }) => ({ id, cardCount: hand.length }));
 
 function botAction(game: Game, random = seeded(3)): Action {
   const player = game.players[game.turn]!;
@@ -12,7 +15,8 @@ function botAction(game: Game, random = seeded(3)): Action {
     hand: player.hand,
     table: tableOf(game),
     drawnCardId: game.drawnCardId,
-    nextCardCount: nextOf(game).hand.length,
+    rules: game.rules,
+    opponents: opponentsOf(game),
   };
   return { playerId: player.id, ...chooseBotMove(view, random) };
 }
@@ -56,12 +60,22 @@ test("responde a uma compra acumulada", () => {
   expect(botAction(game)).toEqual(play(game, "b", "blue draw2"));
 });
 
+test("com a troca ligada, usa o 7 para ficar com a menor mão e o guarda quando perderia", () => {
+  const rules = { swapHands: true };
+  const many = ["red 7", "blue 1", "blue 2", "blue 3", "red 1"];
+  const winning = table({ hands: [many, calm, ["green 1"]], top: "red 9", rules });
+  expect(botAction(winning)).toEqual(play(winning, "a", "red 7", undefined, "c"));
+  const losing = table({ hands: [["red 7", "red 1"], calm, calm.map((c) => c.replace("red", "green"))], top: "red 9", rules });
+  expect(botAction(losing)).toEqual(play(losing, "a", "red 1"));
+});
+
 test("partidas só de bots terminam sem jogada recusada", () => {
   for (let seed = 0; seed < 300; seed++) {
     const random = seeded(seed);
     const rules: RoomRules = {
       stacking: seed % 2 === 0,
       draw: seed % 3 === 0 ? "untilPlayable" : "one",
+      swapHands: seed % 4 < 2,
       handSize: 7,
       turnSeconds: 0,
       lastCardPenalty: 2,

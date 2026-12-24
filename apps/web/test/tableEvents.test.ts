@@ -22,6 +22,7 @@ function state(changes: Partial<RoomState>, counts = { me: 5, ana: 5 }): RoomSta
     color: "red",
     pendingDraw: 0,
     drawPileCount: 50,
+    swappedWithId: "",
     unannouncedId: "",
     winnerId: "",
     ...changes,
@@ -46,6 +47,16 @@ test("com acúmulo, o efeito usa o total e repete quando alguém compra tudo", (
   ]);
   const taken = state({ topCardId: idOf("wild4"), turnId: "ana" }, { me: 11, ana: 4 });
   expect(between(six, taken)).toEqual([{ type: "drawAttack", total: 6, victimId: "me", taken: true }]);
+});
+
+test("a troca de mãos não é confundida com compra", () => {
+  const seven = deck.find((card) => card.kind === "number" && card.value === 7)!.id;
+  const rules = { swapHands: true };
+  const now = state({ rules, topCardId: seven, swappedWithId: "me", turnId: "me" }, { me: 2, ana: 6 });
+  expect(between(state({ rules }, { me: 6, ana: 3 }), now)).toEqual([
+    { type: "handsSwapped", playerId: "ana", withId: "me" },
+    { type: "myTurn" },
+  ]);
 });
 
 test("comprar da pilha e ser acusado são coisas diferentes", () => {

@@ -1,6 +1,6 @@
 import { MIN_PLAYERS } from "@card-fury/rules";
 import type { GameRoom, RoomState } from "./connection.ts";
-import { winsText } from "./labels.ts";
+import { cardsText, winsText } from "./labels.ts";
 import { useRequest } from "./useRequest.ts";
 
 export function Result({ room, state, onChangeRules }: { room: GameRoom; state: RoomState; onChangeRules: () => void }) {
@@ -23,7 +23,7 @@ export function Result({ room, state, onChangeRules }: { room: GameRoom; state: 
             <small>
               {id === state.winnerId
                 ? "venceu"
-                : `ficou com ${player.cardCount} ${player.cardCount === 1 ? "carta" : "cartas"}`}
+                : `ficou com ${cardsText(player.cardCount)}`}
             </small>
           </li>
         ))}

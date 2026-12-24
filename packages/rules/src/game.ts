@@ -24,13 +24,15 @@ export interface Game {
   pendingDraw: number;
   /** Carta recém-comprada que ainda pode ser jogada nesta vez. */
   drawnCardId: number | null;
+  /** Com quem a mão acabou de ser trocada por um 7, até a próxima jogada. */
+  swappedWithId: string | null;
   /** Quem ficou com uma carta, até o próximo jogador agir. */
   lastCard: { playerId: string; announced: boolean } | null;
   winnerId: string | null;
 }
 
 export type Action =
-  | { type: "play"; playerId: string; cardId: number; color?: Color }
+  | { type: "play"; playerId: string; cardId: number; color?: Color; targetId?: string }
   | { type: "draw"; playerId: string }
   | { type: "pass"; playerId: string }
   | { type: "announceLastCard"; playerId: string }
@@ -49,6 +51,7 @@ export type Refusal =
   | "mustAnswerDraw"
   | "onlyDrawnCard"
   | "colorRequired"
+  | "targetRequired"
   | "alreadyDrew"
   | "mustDrawFirst"
   | "nothingToAnnounce"
@@ -79,6 +82,7 @@ export function createGame(playerIds: readonly string[], rules: RoomRules, rando
     color: first.color,
     pendingDraw: 0,
     drawnCardId: null,
+    swappedWithId: null,
     lastCard: null,
     winnerId: null,
   };
@@ -94,6 +98,10 @@ export interface Table {
 export function tableOf(game: Game): Table {
   return { top: game.discardPile.at(-1)!, color: game.color, pendingDraw: game.pendingDraw };
 }
+
+/** Diz se jogar esta carta exige escolher com quem trocar de mão. */
+export const needsTarget = (card: Card, rules: RoomRules) =>
+  rules.swapHands && card.kind === "number" && card.value === 7;
 
 export function canPlay(card: Card, { top, color, pendingDraw }: Table): boolean {
   if (pendingDraw > 0) {
@@ -139,7 +147,7 @@ function run(game: Game, action: Action, random: Random): Refusal | undefined {
   if (player !== current(game)) return "notYourTurn";
   switch (action.type) {
     case "play":
-      return play(game, player, action.cardId, action.color, random);
+      return play(game, player, action, random);
     case "draw":
       return draw(game, player, random);
     case "pass":
@@ -152,8 +160,7 @@ function run(game: Game, action: Action, random: Random): Refusal | undefined {
 function play(
   game: Game,
   player: PlayerHand,
-  cardId: number,
-  color: Color | undefined,
+  { cardId, color, targetId }: Extract<Action, { type: "play" }>,
   random: Random,
 ): Refusal | undefined {
   const index = player.hand.findIndex(({ id }) => id === cardId);
@@ -165,8 +172,14 @@ function play(
   const nextColor = "color" in card ? card.color : color;
   if (!nextColor) return "colorRequired";
 
+  // Quem bate com um 7 vence sem trocar, então não precisa escolher ninguém.
+  const swaps = needsTarget(card, game.rules) && player.hand.length > 1;
+  const target = game.players.find(({ id }) => id === targetId && id !== player.id);
+  if (swaps && !target) return "targetRequired";
+
   player.hand.splice(index, 1);
   game.discardPile.push(card);
+  game.swappedWithId = null;
   game.color = nextColor;
 
   if (player.hand.length === 0) {
@@ -175,6 +188,13 @@ function play(
     game.pendingDraw = 0;
     game.winnerId = player.id;
     return;
+  }
+
+  if (swaps && target) {
+    [player.hand, target.hand] = [target.hand, player.hand];
+    game.swappedWithId = target.id;
+  } else if (game.rules.swapHands && card.kind === "number" && card.value === 0) {
+    rotateHands(game);
   }
 
   if (card.kind === "reverse") game.direction = game.direction === 1 ? -1 : 1;
@@ -187,6 +207,7 @@ function play(
     if (!game.rules.stacking) takePending(game, random);
   }
 
+  // Depois de uma troca, só quem jogou precisa avisar. Os outros não tiveram escolha.
   if (player.hand.length === 1 && game.rules.lastCardPenalty > 0) {
     game.lastCard = { playerId: player.id, announced: false };
   }
@@ -251,6 +272,14 @@ function leave(game: Game, player: PlayerHand, random: Random): undefined {
     game.lastCard = null;
     game.winnerId = game.players[0]!.id;
   }
+}
+
+/** Cada um passa a mão a quem joga depois. */
+function rotateHands(game: Game) {
+  const hands = game.players.map(({ hand }) => hand);
+  game.players.forEach((player, i) => {
+    player.hand = hands[wrap(i - game.direction, hands.length)]!;
+  });
 }
 
 const wrap = (index: number, length: number) => (index + length) % length;

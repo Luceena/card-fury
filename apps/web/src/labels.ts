@@ -24,6 +24,7 @@ export function cardName(card: Card): string {
 export const RULE_LABELS: { [K in keyof RoomRules]: { title: string; value: (v: RoomRules[K]) => string } } = {
   stacking: { title: "Acumular +2 e +4", value: (on) => (on ? "Sim" : "Não") },
   draw: { title: "Comprar", value: (v) => (v === "one" ? "Uma carta" : "Até poder jogar") },
+  swapHands: { title: "Trocar as mãos com 7 e 0", value: (on) => (on ? "Sim" : "Não") },
   handSize: { title: "Cartas iniciais", value: String },
   turnSeconds: { title: "Tempo por jogada", value: (s) => (s === 0 ? "Sem limite" : `${s} s`) },
   lastCardPenalty: {
@@ -43,6 +44,7 @@ const REFUSALS: Record<Refusal | RoomRefusal, string> = {
   mustAnswerDraw: "Responda com +2 ou +4, ou compre as cartas acumuladas.",
   onlyDrawnCard: "Agora só dá para jogar a carta que você comprou.",
   colorRequired: "Escolha uma cor.",
+  targetRequired: "Escolha com quem trocar de mão.",
   alreadyDrew: "Você já comprou nesta vez.",
   mustDrawFirst: "Compre uma carta antes de passar.",
   nothingToAnnounce: "Tarde demais para avisar.",
@@ -56,6 +58,7 @@ const REFUSALS: Record<Refusal | RoomRefusal, string> = {
   tooManyReactions: "Espere um instante para reagir de novo.",
 };
 
+export const cardsText = (count: number) => `${count} ${count === 1 ? "carta" : "cartas"}`;
 export const winsText = (wins: number) => `${wins} ${wins === 1 ? "vitória" : "vitórias"}`;
 
 /** Texto para um pedido que o servidor recusou ou que não chegou até ele. */

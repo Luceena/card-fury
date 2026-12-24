@@ -62,6 +62,7 @@ export interface RoomState {
   color: string;
   pendingDraw: number;
   drawPileCount: number;
+  swappedWithId: string;
   unannouncedId: string;
   winnerId: string;
 }

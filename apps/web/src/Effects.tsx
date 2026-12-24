@@ -8,6 +8,7 @@ import {
   lastCardSound,
   loseSound,
   playSound,
+  swapSound,
   turnSound,
   vibrate,
   winSound,
@@ -20,6 +21,7 @@ type Attack = Extract<TableEvent, { type: "drawAttack" }> & { key: number; color
 export function Effects({ state, myId, children }: { state: RoomState; myId: string; children: ReactNode }) {
   const previous = useRef<RoomState>(undefined);
   const stage = useRef<HTMLDivElement>(null);
+  const [swap, setSwap] = useState("");
   const attackCount = useRef(0);
   const [attack, setAttack] = useState<Attack | null>(null);
 
@@ -30,6 +32,7 @@ export function Effects({ state, myId, children }: { state: RoomState; myId: str
     const events = tableEvents(before, state, myId);
     for (const event of events) {
       react(event);
+      if (event.type === "handsSwapped") setSwap(swapText(event, state, myId));
       if (event.type !== "drawAttack") continue;
       const text = attackText(event, state, myId);
       setAttack({ ...event, key: ++attackCount.current, color: state.color, text });
@@ -41,10 +44,21 @@ export function Effects({ state, myId, children }: { state: RoomState; myId: str
     else if (events.some((event) => event.type === "myTurn")) vibrate(80);
   }, [state, myId]);
 
+  useEffect(() => {
+    if (!swap) return;
+    const timer = setTimeout(() => setSwap(""), 2200);
+    return () => clearTimeout(timer);
+  }, [swap]);
+
   return (
     <>
       <div ref={stage}>{children}</div>
       {attack && state.phase === "playing" && <Impact key={attack.key} attack={attack} onEnd={() => setAttack(null)} />}
+      {swap && state.phase === "playing" && (
+        <p className="swap-notice" role="status">
+          {swap}
+        </p>
+      )}
     </>
   );
 }
@@ -55,6 +69,8 @@ function react(event: TableEvent) {
       return playSound(cardSound);
     case "cardDrawn":
       return playSound(drawSound);
+    case "handsSwapped":
+      return playSound(swapSound);
     case "drawAttack":
       return playSound(attackSound(attackPower(event.total)));
     case "caught":
@@ -79,6 +95,13 @@ function attackText({ victimId, total, taken }: Extract<TableEvent, { type: "dra
   const name = state.players[victimId]?.nickname ?? "";
   if (taken) return mine ? `Você comprou ${total}` : `${name} comprou ${total}`;
   return mine ? "Responda ou compre" : `${name} responde ou compra`;
+}
+
+function swapText({ playerId, withId }: Extract<TableEvent, { type: "handsSwapped" }>, state: RoomState, myId: string) {
+  if (!withId) return "As mãos rodaram";
+  const name = (id: string) => state.players[id]?.nickname ?? "";
+  if (playerId === myId) return `Você trocou de mão com ${name(withId)}`;
+  return `${name(playerId)} trocou de mão com ${withId === myId ? "você" : name(withId)}`;
 }
 
 const prefersStillness = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

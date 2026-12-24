@@ -24,6 +24,7 @@ export function syncGame(game: Game, state: GameState) {
   state.color = game.color;
   state.pendingDraw = game.pendingDraw;
   state.drawPileCount = game.drawPile.length;
+  state.swappedWithId = game.swappedWithId ?? "";
   state.unannouncedId = game.lastCard && !game.lastCard.announced ? game.lastCard.playerId : "";
   state.winnerId = game.winnerId ?? "";
 }
