@@ -89,6 +89,11 @@ test("só quem controla a sala muda as regras e começa, com pelo menos 2 jogado
   await settle();
   expect(guest.state.rules.toJSON()).toEqual(rules);
 
+  // Mudanças seguidas de opções diferentes valem todas.
+  await Promise.all([host.request("setRules", { stacking: false }), host.request("setRules", { lastCardPenalty: 0 })]);
+  await settle();
+  expect(guest.state.rules.toJSON()).toEqual({ ...rules, stacking: false, lastCardPenalty: 0 });
+
   await host.request("start");
   await settle();
   expect([...guest.state.players.values()].map((p) => p.cardCount)).toEqual([10, 10]);

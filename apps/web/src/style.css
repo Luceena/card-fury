@@ -1,29 +1,695 @@
 :root {
-  color-scheme: light dark;
-  font: 1rem/1.5 system-ui, sans-serif;
+  color-scheme: dark;
+  --table: #1d1033;
+  --raised: #2e1c4d;
+  --line: #6a4f96;
+  --bone: #f6ecd9;
+  --muted: #c3b3dc;
+  --ink: #1a0c2e;
+  --red: #ff4a3d;
+  --yellow: #ffc61a;
+  --green: #1fca72;
+  --blue: #4a9bff;
+
+  --cut: polygon(0.7rem 0, 100% 0, 100% calc(100% - 0.7rem), calc(100% - 0.7rem) 100%, 0 100%, 0 0.7rem);
+  --display: "Big Shoulders Variable", "Arial Narrow", sans-serif;
+
+  background: var(--table);
+  color: var(--bone);
+  font: 1rem/1.5 "Saira Variable", system-ui, sans-serif;
 }
 
-main {
+* {
   box-sizing: border-box;
-  max-width: 28rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem;
-  overflow-wrap: anywhere;
 }
+
+body,
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 900;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(3rem, 16vw, 5rem);
+}
+
+h2 {
+  font-size: 1.6rem;
+}
+
+small {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+[role="alert"] {
+  color: var(--yellow);
+}
+
+[data-color="red"] {
+  --active: var(--red);
+}
+[data-color="yellow"] {
+  --active: var(--yellow);
+}
+[data-color="green"] {
+  --active: var(--green);
+}
+[data-color="blue"] {
+  --active: var(--blue);
+}
+
+/* Controles */
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.4rem 1.1rem;
+  border: 0;
+  background: var(--raised);
+  clip-path: var(--cut);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+.primary {
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.primary:disabled {
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.quiet {
+  background: none;
+  color: var(--muted);
+}
+
+/* O recorte esconde o que fica fora do botão, então o foco é desenhado por dentro. */
+:focus-visible {
+  outline: 3px solid var(--bone);
+  outline-offset: -4px;
+}
+
+.primary:focus-visible,
+.picker-colors button:focus-visible {
+  outline-color: var(--ink);
+}
+
+/* Cartas */
+
+.card-face {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.card-fill {
+  fill: var(--active);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.card-shade {
+  fill: rgb(26 12 46 / 0.16);
+}
+.wild-fill,
+.back-fill {
+  fill: var(--ink);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.back-claw {
+  fill: var(--line);
+}
+.ink {
+  color: var(--ink);
+  fill: var(--ink);
+}
+.bone {
+  color: var(--bone);
+  fill: var(--bone);
+}
+.glyph {
+  font-family: var(--display);
+  font-weight: 900;
+}
+
+/* Início, sala e resultado */
+
+.home,
+.lobby,
+.result {
+  display: grid;
+  gap: 2rem;
+  max-width: 30rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem;
+  align-content: start;
+}
+
+.home {
+  gap: 1.25rem;
+  overflow: hidden;
+}
+
+.fan {
+  display: flex;
+  justify-content: center;
+  padding: 1.5rem 0 2.75rem;
+}
+
+.fan .card-face {
+  flex: none;
+  width: min(5.5rem, 23vw);
+  margin: 0 -0.85rem;
+  rotate: calc((var(--i) - 3) * 9deg);
+  translate: 0 calc((var(--i) - 3) * (var(--i) - 3) * 0.45rem);
+}
+
+.fan :nth-child(1) { --i: 1; }
+.fan :nth-child(2) { --i: 2; }
+.fan :nth-child(3) { --i: 3; }
+.fan :nth-child(4) { --i: 4; }
+.fan :nth-child(5) { --i: 5; }
 
 form,
-label {
+form label {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 form {
-  gap: 1rem;
+  gap: 1.1rem;
 }
 
-input,
-button {
-  font: inherit;
+form label {
+  font-weight: 600;
+}
+
+form small {
+  font-weight: 400;
+}
+
+form input {
+  min-height: 3rem;
+  padding: 0 0.9rem;
+  border: 2px solid var(--line);
+  border-radius: 0;
+  background: var(--ink);
+}
+
+form .code {
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+form .primary {
+  min-height: 3.25rem;
+  font-size: 1.125rem;
+}
+
+.lobby section {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.invite {
+  justify-items: start;
+}
+
+.invite p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.player-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.player-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--raised);
+  clip-path: var(--cut);
+  overflow-wrap: anywhere;
+}
+
+.rules {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+.rules fieldset {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rules legend {
+  padding: 0 0 0.35rem;
+  font-weight: 600;
+}
+
+.options {
+  display: flex;
+  gap: 2px;
+}
+
+.options label {
+  position: relative;
+  flex: 1;
+}
+
+.options input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.options span {
+  display: grid;
+  place-items: center;
+  height: 100%;
   min-height: 2.75rem;
-  padding: 0 0.75rem;
+  padding: 0.3rem;
+  background: var(--raised);
+  text-align: center;
+  line-height: 1.15;
+}
+
+.options input:checked + span {
+  background: var(--bone);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.options input:focus-visible + span {
+  outline: 3px solid var(--yellow);
+  outline-offset: -3px;
+}
+
+.rules-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0;
+}
+
+.rules-summary dt {
+  color: var(--muted);
+}
+
+.rules-summary dd {
+  font-weight: 600;
+  text-align: right;
+}
+
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 -1.25rem -1.5rem;
+  padding: 0.9rem 1.25rem max(0.9rem, env(safe-area-inset-bottom));
+  background: var(--table);
+  text-align: center;
+}
+
+.result {
+  align-content: center;
+}
+
+/* Mesa: a cor que vale no jogo ilumina o centro. */
+
+.table {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.opponents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  z-index: 1;
+}
+
+.opponent {
+  position: relative;
+  display: grid;
+  flex: 1 1 6.5rem;
+  min-width: 0;
+  max-width: 11rem;
+  padding: 0.4rem 0.8rem;
+  background: var(--raised);
+  clip-path: var(--cut);
+  line-height: 1.25;
+}
+
+.opponent[aria-current] {
+  background: var(--bone);
+  color: var(--ink);
+}
+
+.opponent[aria-current] .gain {
+  color: var(--ink);
+}
+
+.opponent .name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opponent .primary {
+  margin: 0.3rem -0.4rem 0.1rem;
+  padding: 0.2rem 0.3rem;
+  white-space: nowrap;
+}
+
+.gain {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.7rem;
+  font: 900 1.9rem/1 var(--display);
+  color: var(--yellow);
+  animation: gain 1.6s ease-out forwards;
+}
+
+.center {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1.25rem, 6vw, 3rem);
+  min-height: 0;
+}
+
+.shard {
+  position: absolute;
+  inset: 0 0 2%;
+  background: var(--active);
+  clip-path: polygon(0 34%, 38% 12%, 52% 0, 63% 15%, 100% 6%, 100% 68%, 71% 82%, 55% 100%, 44% 84%, 0 95%);
+  transition: background-color 0.25s;
+}
+
+.center > :not(.shard) {
+  position: relative;
+}
+
+.pile,
+.discard {
+  --card-width: clamp(4.5rem, min(24vw, 17vh), 8.5rem);
+  display: grid;
+  grid-template-columns: var(--card-width);
+  justify-items: center;
+  gap: 0.4rem;
+}
+
+.pile {
+  padding: 0;
+  background: none;
+  clip-path: none;
+}
+
+.pile > span,
+.active-color {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.7rem;
+  background: var(--ink);
+  color: var(--bone);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pile:not(:disabled) > span {
+  background: var(--bone);
+  color: var(--ink);
+}
+
+.pile:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
+
+.active-color svg {
+  width: 0.85rem;
+  color: var(--active);
+}
+
+.discard .landing {
+  width: 100%;
+  filter: drop-shadow(0 0 0 var(--ink)) drop-shadow(5px 6px 0 rgb(26 12 46 / 0.55));
+  animation: land 0.22s ease-in;
+}
+
+.discard .impact {
+  animation: impact 0.45s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.center > .direction {
+  position: absolute;
+  top: 9%;
+  left: 50%;
+  width: 3.5rem;
+  translate: -50%;
+  color: var(--ink);
+  transition: rotate 0.3s;
+}
+
+.direction[data-reversed="true"] {
+  rotate: 180deg;
+}
+
+/* Minha mão */
+
+.mine {
+  display: grid;
+  justify-items: center;
+  padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+  z-index: 1;
+}
+
+.status {
+  padding: 0 1rem;
+  font: 800 1.5rem/1.1 var(--display);
+  text-align: center;
+  color: var(--muted);
+}
+
+.status[data-mine="true"] {
+  color: var(--bone);
+}
+
+.refusal {
+  min-height: 1.5rem;
+  padding: 0 1rem;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.hand {
+  display: flex;
+  max-width: 100%;
+  padding: 1rem 1.25rem 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* Com muitas cartas, cada uma encolhe a parte visível e a seguinte cobre o resto. */
+.hand {
+  --card-width: clamp(4.25rem, min(19vw, 13vh), 6.5rem);
+  width: 100%;
+}
+
+.hand li {
+  flex: 0 1 var(--card-width);
+  min-width: 2.1rem;
+}
+
+.hand li:last-child {
+  flex-shrink: 0;
+}
+
+.hand li:first-child {
+  margin-left: auto;
+}
+
+.hand li:last-child {
+  margin-right: auto;
+}
+
+.card {
+  display: block;
+  width: var(--card-width);
+  padding: 0;
+  background: none;
+  clip-path: none;
+  transition: translate 0.12s;
+}
+
+.card[data-playable="true"] {
+  translate: 0 -0.75rem;
+}
+
+.card[data-playable="false"] .card-face {
+  filter: brightness(0.62) saturate(0.8);
+}
+
+.card:focus-visible {
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+/* Escolha de cor */
+
+.picker {
+  width: min(24rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 0;
+  background: var(--raised);
+  color: var(--bone);
+  text-align: center;
+}
+
+.picker::backdrop {
+  background: rgb(26 12 46 / 0.8);
+}
+
+.picker-colors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.picker-colors button {
+  display: grid;
+  place-items: center;
+  gap: 0.35rem;
+  min-height: 6rem;
+  background: var(--active);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .card[data-playable="true"]:hover {
+    translate: 0 -1.25rem;
+  }
+}
+
+/* Celular deitado */
+@media (max-height: 30rem) {
+  .table {
+    grid-template: auto 1fr / 1fr 1.2fr;
+  }
+  .opponents {
+    grid-column: 1 / -1;
+  }
+  .mine {
+    align-content: center;
+    min-width: 0;
+  }
+}
+
+@keyframes land {
+  from {
+    transform: translateY(2.5rem) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes impact {
+  0% {
+    transform: scale(1.9) rotate(-14deg);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(0.92) rotate(3deg);
+    opacity: 1;
+  }
+  65% {
+    transform: translate(5px, -3px) rotate(-2deg);
+  }
+  82% {
+    transform: translate(-3px, 2px) rotate(1deg);
+  }
+}
+
+@keyframes gain {
+  0% {
+    transform: scale(1.8);
+  }
+  20%,
+  70% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .gain {
+    animation: gain 1.6s steps(1, end) forwards !important;
+  }
 }

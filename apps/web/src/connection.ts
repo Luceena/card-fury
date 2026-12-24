@@ -12,3 +12,19 @@ export const joinRoom = (code: string, nickname: string) =>
   client.joinById<ServerRoom>(code, { nickname });
 
 export type GameRoom = Awaited<ReturnType<typeof createRoom>>;
+
+/** O estado da sala como objeto comum, do jeito que `useRoomState` entrega. */
+export interface RoomState {
+  players: Record<string, { nickname: string; cardCount: number; hand?: number[]; drawnCardId?: number }>;
+  hostId: string;
+  rules: object;
+  phase: "lobby" | "playing" | "finished";
+  turnId: string;
+  direction: number;
+  topCardId: number;
+  color: string;
+  pendingDraw: number;
+  drawPileCount: number;
+  unannouncedId: string;
+  winnerId: string;
+}

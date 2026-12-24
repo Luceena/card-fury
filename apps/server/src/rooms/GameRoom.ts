@@ -23,13 +23,14 @@ const JoinOptions = z.object({
   nickname: z.string().trim().min(1).max(20),
 });
 
+// Cada mensagem traz só as opções que mudaram, para dois toques seguidos não se desfazerem.
 const RulesMessage = z.object({
   stacking: z.literal(ROOM_RULE_OPTIONS.stacking),
   draw: z.literal(ROOM_RULE_OPTIONS.draw),
   handSize: z.literal(ROOM_RULE_OPTIONS.handSize),
   turnSeconds: z.literal(ROOM_RULE_OPTIONS.turnSeconds),
   lastCardPenalty: z.literal(ROOM_RULE_OPTIONS.lastCardPenalty),
-});
+}).partial();
 const PlayMessage = z.object({ cardId: z.int(), color: z.enum(COLORS).optional() });
 const AccuseMessage = z.object({ targetId: z.string() });
 
