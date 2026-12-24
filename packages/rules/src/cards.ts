@@ -36,6 +36,11 @@ export function createDeck(): Card[] {
   return deck;
 }
 
+const DECK = createDeck();
+
+/** Os ids são fixos, então servidor e tela concordam sobre qual carta é cada um. */
+export const cardById = (id: number): Card | undefined => DECK[id];
+
 /** Devolve um número em [0, 1), como `Math.random`. */
 export type Random = () => number;
 

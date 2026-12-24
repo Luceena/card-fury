@@ -1,0 +1,170 @@
+import { canPlay, cardById, CLASSIC_RULES, COLORS, type Card, type Color, type RoomRules } from "@card-fury/rules";
+import { boot, type ColyseusTestServer } from "@colyseus/testing";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import server from "../src/app.ts";
+import type { GameRoom } from "../src/rooms/GameRoom.ts";
+
+let colyseus: ColyseusTestServer<typeof server>;
+
+beforeAll(async () => {
+  colyseus = await boot(server);
+});
+afterAll(() => colyseus.shutdown());
+beforeEach(() => colyseus.cleanup());
+
+async function openRoom(playerCount: number) {
+  const host = await colyseus.sdk.create("game", { nickname: "J1" });
+  const clients = [host];
+  for (let i = 2; i <= playerCount; i++) {
+    clients.push(await colyseus.sdk.joinById<GameRoom>(host.roomId, { nickname: `J${i}` }) as typeof host);
+  }
+  const room = colyseus.getRoomById(host.roomId) as unknown as GameRoom;
+
+  /** Espera todos receberem o estado atual do servidor. */
+  const settle = async () => {
+    room.broadcastPatch();
+    await vi.waitFor(
+      () => {
+        for (const client of clients.filter((c) => c.connection.isOpen)) {
+          expect(publicState(client.state)).toEqual(publicState(room.state));
+          const mine = client.state.players.get(client.sessionId)!;
+          expect([...mine.hand]).toEqual([...room.state.players.get(client.sessionId)!.hand]);
+        }
+      },
+      { interval: 1 },
+    );
+  };
+  await settle();
+  return { host, clients, room, settle };
+}
+
+type Client = Awaited<ReturnType<typeof openRoom>>["host"];
+type State = Client["state"];
+
+function publicState(state: State) {
+  const { players, ...rest } = state.toJSON() as Record<string, any>;
+  return {
+    ...rest,
+    players: Object.entries(players).map(([id, { nickname, cardCount }]: any) => ({ id, nickname, cardCount })),
+  };
+}
+
+/** Falha se `client` souber algo da mão de outra pessoa. */
+function expectNoLeak(client: Client) {
+  for (const [id, player] of client.state.players.entries()) {
+    if (id === client.sessionId) continue;
+    expect(player.hand?.length ?? 0).toBe(0);
+    expect(player.drawnCardId ?? -1).toBe(-1);
+  }
+}
+
+const reasonOf = (request: Promise<unknown>) =>
+  request.then(
+    () => "aceita",
+    (error) => error.reason,
+  );
+
+/** Joga só com o que o próprio navegador recebeu, como uma pessoa faria. */
+async function takeTurn(client: Client) {
+  const { state } = client;
+  const me = state.players.get(client.sessionId)!;
+  const table = { top: cardById(state.topCardId)!, color: state.color as Color, pendingDraw: state.pendingDraw };
+  const options = me.drawnCardId >= 0 ? [me.drawnCardId] : [...me.hand];
+  const card = options.map((id) => cardById(id) as Card).find((c) => canPlay(c, table));
+  if (card) await client.request("play", { cardId: card.id, color: COLORS[card.id % 4] });
+  else await client.request("draw");
+}
+
+test("só quem controla a sala muda as regras e começa, com pelo menos 2 jogadores", async () => {
+  const { host, clients, settle } = await openRoom(2);
+  const guest = clients[1]!;
+  const rules: RoomRules = { stacking: true, draw: "untilPlayable", handSize: 10, turnSeconds: 0, lastCardPenalty: 4 };
+
+  expect(guest.state.rules.toJSON()).toEqual(CLASSIC_RULES);
+  expect(await reasonOf(guest.request("setRules", rules))).toBe("notHost");
+  expect(await reasonOf(guest.request("start"))).toBe("notHost");
+  expect(await reasonOf(host.request("draw"))).toBe("gameNotStarted");
+
+  await host.request("setRules", rules);
+  await settle();
+  expect(guest.state.rules.toJSON()).toEqual(rules);
+
+  await host.request("start");
+  await settle();
+  expect([...guest.state.players.values()].map((p) => p.cardCount)).toEqual([10, 10]);
+  expect(await reasonOf(host.request("setRules", CLASSIC_RULES))).toBe("gameInProgress");
+  expect(await reasonOf(host.request("start"))).toBe("gameInProgress");
+});
+
+test("sozinho não dá para começar", async () => {
+  const { host } = await openRoom(1);
+  expect(await reasonOf(host.request("start"))).toBe("notEnoughPlayers");
+});
+
+test("ninguém entra com a partida em andamento", async () => {
+  const { host } = await openRoom(2);
+  await host.request("start");
+  await expect(colyseus.sdk.joinById(host.roomId, { nickname: "Atrasado" })).rejects.toThrow("locked");
+});
+
+test("jogadas inválidas são recusadas e não mudam a partida", async () => {
+  const { host, clients, room, settle } = await openRoom(2);
+  await host.request("start");
+  await settle();
+  const before = JSON.stringify(room.state.toJSON());
+  const active = clients.find((c) => c.sessionId === host.state.turnId)!;
+  const waiting = clients.find((c) => c !== active)!;
+  const theirs = waiting.state.players.get(waiting.sessionId)!.hand[0]!;
+
+  expect(await reasonOf(waiting.request("draw"))).toBe("notYourTurn");
+  expect(await reasonOf(active.request("play", { cardId: theirs, color: "red" }))).toBe("cardNotInHand");
+  expect(await reasonOf(active.request("pass"))).toBe("mustDrawFirst");
+  expect(await reasonOf(active.request("accuse", { targetId: waiting.sessionId }))).toBe("nothingToAccuse");
+  expect(JSON.stringify(room.state.toJSON())).toBe(before);
+});
+
+test("mensagem fora do formato não muda as regras", async () => {
+  const { host, room } = await openRoom(1);
+  await reasonOf(host.request("setRules", { ...CLASSIC_RULES, handSize: 99 } as any));
+  expect(room.state.rules.toJSON()).toEqual(CLASSIC_RULES);
+});
+
+test("quem sai durante a partida deixa a mesa, e quem sobra sozinho vence", async () => {
+  const { host, clients, settle } = await openRoom(3);
+  await host.request("start");
+  await settle();
+  await host.leave();
+  await vi.waitFor(() => expect(clients[1]!.state.players.size).toBe(2));
+  expect(clients[1]!.state.phase).toBe("playing");
+  expect(clients[1]!.state.hostId).toBe(clients[1]!.sessionId);
+  await clients[1]!.leave();
+  await vi.waitFor(() => expect(clients[2]!.state.winnerId).toBe(clients[2]!.sessionId));
+});
+
+test.each([
+  ["regras clássicas", CLASSIC_RULES],
+  ["tudo ligado", { stacking: true, draw: "untilPlayable", handSize: 5, turnSeconds: 0, lastCardPenalty: 4 }],
+] as [string, RoomRules][])(
+  "6 jogadores terminam a partida sem ver cartas alheias e pedem revanche: %s",
+  async (_name, rules) => {
+    const { host, clients, settle } = await openRoom(6);
+    await host.request("setRules", rules);
+    await host.request("start");
+    await settle();
+
+    for (let turns = 0; host.state.phase === "playing"; turns++) {
+      expect(turns).toBeLessThan(5000);
+      await takeTurn(clients.find((c) => c.sessionId === host.state.turnId)!);
+      await settle();
+      clients.forEach(expectNoLeak);
+    }
+    expect(host.state.phase).toBe("finished");
+    expect(host.state.players.get(host.state.winnerId)!.cardCount).toBe(0);
+
+    await host.request("start");
+    await settle();
+    clients.forEach(expectNoLeak);
+    expect(clients.map((c) => c.state.players.get(c.sessionId)!.hand.length)).toEqual(Array(6).fill(rules.handSize));
+  },
+  60_000,
+);
