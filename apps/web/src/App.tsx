@@ -1,30 +1,83 @@
 import { CloseCode } from "@colyseus/sdk";
 import { useRoomState } from "@colyseus/react";
-import { useState } from "react";
-import type { GameRoom, RoomState } from "./connection.ts";
+import { useCallback, useEffect, useState } from "react";
+import { keepSeat, resumeRoom, type GameRoom, type RoomState } from "./connection.ts";
 import { Home } from "./Home.tsx";
 import { Lobby } from "./Lobby.tsx";
 import { Result } from "./Result.tsx";
 import { Table } from "./Table.tsx";
 
+// Uma vez por carregamento da página: o token só serve para uma volta.
+const resumed = resumeRoom();
+
+function leaveNotice(code: number) {
+  if (code === CloseCode.CONSENTED) return "Você saiu da sala.";
+  if (code === CloseCode.SERVER_SHUTDOWN) return "O servidor reiniciou e a sala foi encerrada. Crie outra para continuar.";
+  return "Não deu para reconectar. A sala foi encerrada ou o seu lugar foi liberado.";
+}
+
 export function App() {
   const [room, setRoom] = useState<GameRoom>();
+  const [resuming, setResuming] = useState(true);
   const [notice, setNotice] = useState("");
 
-  function enter(joined: GameRoom) {
+  const enter = useCallback((joined: GameRoom) => {
     history.replaceState(null, "", `/sala/${joined.roomId}`);
+    keepSeat(joined);
     joined.onLeave((code) => {
+      // Sem a sala, o código no endereço só levaria a um erro.
+      if (code !== CloseCode.CONSENTED) history.replaceState(null, "", "/");
       setRoom(undefined);
-      setNotice(code === CloseCode.CONSENTED ? "Você saiu da sala." : "A conexão com a sala foi encerrada.");
+      setNotice(leaveNotice(code));
     });
     setNotice("");
     setRoom(joined);
-  }
+  }, []);
 
+  useEffect(() => {
+    let ignore = false;
+    void resumed.then((joined) => {
+      if (ignore) return;
+      if (joined) enter(joined);
+      setResuming(false);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [enter]);
+
+  if (resuming) return null;
   return room ? <Room key={room.sessionId} room={room} /> : <Home notice={notice} onEnter={enter} />;
 }
 
 function Room({ room }: { room: GameRoom }) {
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const dropped = () => setOffline(true);
+    const back = () => setOffline(false);
+    room.onDrop(dropped);
+    room.onReconnect(back);
+    return () => {
+      room.onDrop.remove(dropped);
+      room.onReconnect.remove(back);
+    };
+  }, [room]);
+
+  return (
+    <>
+      {offline && (
+        <p className="offline" role="alert">
+          Sem conexão. Tentando voltar para a sala…
+        </p>
+      )}
+      <div inert={offline}>
+        <Screen room={room} />
+      </div>
+    </>
+  );
+}
+
+function Screen({ room }: { room: GameRoom }) {
   const state = useRoomState(room) as RoomState | undefined;
   /** Partida encerrada cujo resultado a pessoa já fechou para ver a sala. */
   const [dismissed, setDismissed] = useState(false);

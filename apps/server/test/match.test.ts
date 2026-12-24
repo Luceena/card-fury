@@ -173,3 +173,82 @@ test.each([
   },
   60_000,
 );
+
+/** Fecha a conexão sem avisar, como uma queda de internet. */
+const drop = (client: Client) => client.leave(false);
+
+test("o tempo esgotado compra uma carta e passa a vez", async () => {
+  const { host, room, settle } = await openRoom(2);
+  room.tickMs = 1;
+  await host.request("setRules", { turnSeconds: 15 });
+  await host.request("start");
+  const first = room.state.turnId;
+  expect(room.state.secondsLeft).toBe(15);
+  await vi.waitFor(() => expect(room.state.turnId).not.toBe(first), { timeout: 5000, interval: 1 });
+  expect(room.state.players.get(first)!.cardCount).toBe(8);
+  room.tickMs = 1000;
+  await settle();
+});
+
+test("sem limite de tempo, o relógio só anda enquanto quem é da vez está fora", async () => {
+  const { host, clients, room } = await openRoom(3);
+  await host.request("setRules", { turnSeconds: 0 });
+  await host.request("start");
+  expect(room.state.secondsLeft).toBe(0);
+
+  const active = clients.find((c) => c.sessionId === room.state.turnId)!;
+  const token = active.reconnectionToken;
+  active.reconnection.enabled = false;
+  void drop(active);
+  await vi.waitFor(() => expect(room.state.secondsLeft).toBe(60));
+  await colyseus.sdk.reconnect(token);
+  await vi.waitFor(() => expect(room.state.secondsLeft).toBe(0));
+  expect(room.state.turnId).toBe(active.sessionId);
+});
+
+test("quem cai aparece como ausente e volta com a mesma mão", async () => {
+  const { host, clients, room, settle } = await openRoom(3);
+  await host.request("start");
+  await settle();
+  const beto = clients[1]!;
+  const hand = [...beto.state.players.get(beto.sessionId)!.hand];
+  const token = beto.reconnectionToken;
+  beto.reconnection.enabled = false;
+  void drop(beto);
+  await vi.waitFor(() => expect(host.state.players.get(beto.sessionId)!.connected).toBe(false));
+
+  // Uma página recarregada perde o objeto da sala e volta só com o token.
+  const back = (await colyseus.sdk.reconnect<GameRoom>(token)) as unknown as Client;
+  expect(back.sessionId).toBe(beto.sessionId);
+  await vi.waitFor(() => {
+    expect([...back.state.players.get(back.sessionId)!.hand]).toEqual(hand);
+    expect(host.state.players.get(beto.sessionId)!.connected).toBe(true);
+  });
+  expectNoLeak(back);
+  expect(room.state.players.size).toBe(3);
+
+  // A mão continua chegando depois da volta.
+  while (room.state.turnId !== back.sessionId) {
+    await takeTurn(clients.find((c) => c.sessionId === room.state.turnId) ?? back);
+    room.broadcastPatch();
+    await vi.waitFor(() => expect(publicState(host.state)).toEqual(publicState(room.state)), { interval: 1 });
+  }
+  await vi.waitFor(() => expect(back.state.turnId).toBe(back.sessionId));
+  await takeTurn(back);
+  await vi.waitFor(() =>
+    expect([...back.state.players.get(back.sessionId)!.hand]).toEqual([
+      ...room.state.players.get(back.sessionId)!.hand,
+    ]),
+  );
+});
+
+test("quem não volta a tempo perde o lugar, e a sala muda de mão", async () => {
+  const { host, clients, room } = await openRoom(3);
+  room.seatHoldSeconds = 0.05;
+  await host.request("start");
+  host.reconnection.enabled = false;
+  void drop(host);
+  await vi.waitFor(() => expect(room.state.players.size).toBe(2));
+  expect(room.state.hostId).toBe(clients[1]!.sessionId);
+  expect(room.state.phase).toBe("playing");
+});

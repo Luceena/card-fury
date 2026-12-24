@@ -357,6 +357,17 @@ form .primary {
   align-content: center;
 }
 
+.offline {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2;
+  padding: 0.7rem 1rem;
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+  text-align: center;
+}
+
 /* Mesa: a cor que vale no jogo ilumina o centro. */
 
 .table {
@@ -402,6 +413,18 @@ form .primary {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.opponent em {
+  display: block;
+  font-size: 0.875rem;
+  font-style: normal;
+  color: var(--yellow);
+}
+
+.opponent[aria-current] em {
+  color: inherit;
+  font-weight: 700;
 }
 
 .opponent .primary {
@@ -506,6 +529,14 @@ form .primary {
   rotate: 180deg;
 }
 
+.center > .leave {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0;
+  background: var(--table);
+  color: var(--muted);
+}
+
 /* Minha mão */
 
 .mine {
@@ -524,6 +555,41 @@ form .primary {
 
 .status[data-mine="true"] {
   color: var(--bone);
+}
+
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(16rem, 70%);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock strong {
+  width: 1.5rem;
+  text-align: right;
+}
+
+.clock-bar {
+  flex: 1;
+  height: 0.4rem;
+  background: var(--raised);
+}
+
+.clock-bar span {
+  display: block;
+  height: 100%;
+  background: var(--bone);
+  transform-origin: left;
+  transition: scale 1s linear;
+}
+
+.clock[data-urgent="true"] {
+  color: var(--yellow);
+}
+
+.clock[data-urgent="true"] .clock-bar span {
+  background: var(--yellow);
 }
 
 .refusal {

@@ -1,9 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { cardById } from "@card-fury/rules";
 import { CardFace } from "./CardFace.tsx";
-import { createRoom, joinRoom, type GameRoom } from "./connection.ts";
-
-const codeFromUrl = () => location.pathname.match(/^\/sala\/([A-Za-z]+)$/)?.[1]?.toUpperCase() ?? "";
+import { codeFromUrl, createRoom, joinRoom, type GameRoom } from "./connection.ts";
 
 /** Cartas da abertura: 9 vermelho, inverter amarelo, +4, pular verde e 7 azul. */
 const FAN = [9, 36, 101, 60, 82];

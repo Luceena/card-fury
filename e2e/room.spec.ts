@@ -1,3 +1,4 @@
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 const PHONE = { width: 375, height: 667 };
@@ -10,6 +11,30 @@ async function enter(browser: Browser, viewport: typeof PHONE, nickname: string,
   await page.getByRole("button", { name: url === "/" ? "Criar sala" : "Entrar na sala" }).click();
   await expect(page.getByTestId("code")).toHaveText(/^[A-Z]{6}$/);
   return page;
+}
+
+/** Um caminho até o servidor que dá para cortar, como uma queda de internet. */
+async function openLink() {
+  const sockets = new Set<Socket>();
+  const proxy = createServer((near) => {
+    const far = connect(2599, "localhost");
+    near.pipe(far).pipe(near);
+    for (const socket of [near, far]) {
+      sockets.add(socket);
+      socket.on("error", () => {});
+      socket.on("close", () => sockets.delete(socket));
+    }
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, resolve));
+  const cut = () => sockets.forEach((socket) => socket.destroy());
+  return {
+    port: (proxy.address() as AddressInfo).port,
+    cut,
+    close: () => {
+      cut();
+      proxy.close();
+    },
+  };
 }
 
 /** Faz a jogada desta página, se for a vez dela, só com o que está na tela. */
@@ -69,4 +94,34 @@ test("celular e computador jogam uma partida completa e pedem revanche", async (
   await finished.click();
   await expect(beto.locator(".hand li")).toHaveCount(5);
   expect(errors).toEqual([]);
+});
+
+test("quem recarrega ou perde a conexão volta para a mesma mão", async ({ browser }) => {
+  const ana = await enter(browser, COMPUTER, "Ana");
+  const link = await openLink();
+  const beto = await enter(browser, PHONE, "Beto", ana.url().replace(/:\d+/, `:${link.port}`));
+  await ana.getByRole("group", { name: "Tempo por jogada" }).getByRole("radio", { name: "60 s" }).click();
+  await ana.getByRole("button", { name: "Começar partida" }).click();
+  await expect(beto.getByRole("timer")).toBeVisible();
+  const hand = () => beto.locator(".hand .card").evaluateAll((cards) => cards.map((c) => c.getAttribute("aria-label")));
+  await expect(beto.locator(".hand li")).toHaveCount(7);
+  const before = await hand();
+
+  await beto.reload();
+  await expect(beto.locator(".hand li")).toHaveCount(7);
+  expect(await hand()).toEqual(before);
+
+  link.cut();
+  await expect(beto.getByText("Sem conexão. Tentando voltar")).toBeVisible();
+  await expect(beto.getByText("Sem conexão. Tentando voltar")).toBeHidden();
+  expect(await hand()).toEqual(before);
+  await expect(ana.locator(".opponent")).not.toContainText("sem conexão");
+
+  // Quem criou a sala sai: Beto fica sozinho, vence e passa a controlar a sala.
+  await ana.getByRole("button", { name: "Sair" }).click();
+  await ana.getByRole("button", { name: "Sair mesmo?" }).click();
+  await expect(ana.getByText("Você saiu da sala.")).toBeVisible();
+  await expect(beto.getByRole("heading", { name: "Você venceu!" })).toBeVisible();
+  await expect(beto.getByRole("button", { name: "Esperando mais um jogador" })).toBeVisible();
+  link.close();
 });

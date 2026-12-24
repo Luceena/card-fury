@@ -24,7 +24,7 @@ export function Lobby({ room, state }: { room: GameRoom; state: RoomState }) {
             <li key={id}>
               {player.nickname}
               {id === room.sessionId && " (você)"}
-              {id === state.hostId && <small>controla a sala</small>}
+              {!player.connected ? <small>sem conexão</small> : id === state.hostId && <small>controla a sala</small>}
             </li>
           ))}
         </ul>

@@ -1,4 +1,4 @@
-import { canPlay, cardById, COLORS, type Card, type Color } from "@card-fury/rules";
+import { canPlay, cardById, COLORS, type Card, type Color, type RoomRules } from "@card-fury/rules";
 import { useEffect, useRef, useState } from "react";
 import { CardBack, CardFace, ColorShape } from "./CardFace.tsx";
 import type { GameRoom, RoomState } from "./connection.ts";
@@ -54,6 +54,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
             key={id}
             nickname={state.players[id]!.nickname}
             cardCount={state.players[id]!.cardCount}
+            connected={state.players[id]!.connected}
             hasTurn={state.turnId === id}
             onAccuse={
               state.unannouncedId === id ? () => attempt(room.request("accuse", { targetId: id })) : undefined
@@ -82,6 +83,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
             {COLOR_NAMES[color]}
           </span>
         </div>
+        <LeaveButton onLeave={() => room.leave()} />
         <Direction clockwise={state.direction === 1} />
       </section>
 
@@ -89,6 +91,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
         <p className="status" role="status" data-mine={myTurn}>
           {statusText()}
         </p>
+        <TurnClock seconds={state.secondsLeft} limit={(state.rules as RoomRules).turnSeconds || 60} />
         <p className="refusal" role="alert">
           {refusal}
         </p>
@@ -131,14 +134,42 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
   }
 }
 
-function Opponent(props: { nickname: string; cardCount: number; hasTurn: boolean; onAccuse?: () => void }) {
-  const { nickname, cardCount, hasTurn, onAccuse } = props;
+/** Pede um segundo toque, porque sair no meio da partida não tem volta. */
+function LeaveButton({ onLeave }: { onLeave: () => void }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return;
+    const timer = setTimeout(() => setAsking(false), 4000);
+    return () => clearTimeout(timer);
+  }, [asking]);
+  return (
+    <button className="leave" onClick={() => (asking ? onLeave() : setAsking(true))}>
+      {asking ? "Sair mesmo?" : "Sair"}
+    </button>
+  );
+}
+
+function TurnClock({ seconds, limit }: { seconds: number; limit: number }) {
+  if (seconds === 0) return null;
+  return (
+    <div className="clock" data-urgent={seconds <= 5} role="timer" aria-label={`${seconds} segundos restantes`}>
+      <span className="clock-bar">
+        <span style={{ scale: `${seconds / limit} 1` }} />
+      </span>
+      <strong>{seconds}</strong>
+    </div>
+  );
+}
+
+function Opponent(props: { nickname: string; cardCount: number; connected: boolean; hasTurn: boolean; onAccuse?: () => void }) {
+  const { nickname, cardCount, connected, hasTurn, onAccuse } = props;
   const gained = useGain(cardCount);
   return (
     <li className="opponent" aria-current={hasTurn || undefined}>
       <span className="name">{nickname}</span>
       <span className="count">
         <strong>{cardCount}</strong> {cardCount === 1 ? "carta" : "cartas"}
+        {!connected && <em>sem conexão</em>}
         {gained && (
           <span key={gained.key} className="gain" aria-hidden="true">
             +{gained.amount}

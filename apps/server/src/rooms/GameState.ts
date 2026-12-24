@@ -5,6 +5,8 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 
 export const Player = schema({
   nickname: t.string().default(""),
+  /** Falso enquanto a conexão está caída e o lugar, guardado. */
+  connected: t.boolean().default(true),
   /** Quantas cartas tem na mão. */
   cardCount: t.uint8().default(0),
   /** Só o dono recebe. */
@@ -34,6 +36,8 @@ export const GameState = schema({
   phase: t.string().default("lobby"),
 
   turnId: t.string().default(""),
+  /** Segundos que restam nesta vez, ou 0 quando não há limite. */
+  secondsLeft: t.uint8().default(0),
   direction: t.int8().default(1),
   topCardId: t.int16().default(-1),
   color: t.string().default(""),
