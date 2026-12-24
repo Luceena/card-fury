@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CLASSIC_RULES, createDeck, createGame, DECK_SIZE } from "../src/index.ts";
+import { cardById, CLASSIC_RULES, createDeck, createGame, DECK_SIZE } from "../src/index.ts";
 import { act, handOf, play, refusal, seeded, table, turnOf } from "./helpers.ts";
 
 const filler = ["yellow 1", "yellow 2", "yellow 3"];
@@ -9,7 +9,8 @@ describe("início", () => {
     const deck = createDeck();
     const count = (kind: string) => deck.filter((c) => c.kind === kind).length;
     expect(deck).toHaveLength(DECK_SIZE);
-    expect(new Set(deck.map((c) => c.id)).size).toBe(DECK_SIZE);
+    expect(deck.map((c) => c.id)).toEqual(Array.from({ length: DECK_SIZE }, (_, i) => i + 1));
+    expect(deck.every((c) => cardById(c.id)?.id === c.id)).toBe(true);
     expect(["number", "skip", "reverse", "draw2", "wild", "wild4"].map(count)).toEqual([76, 8, 8, 8, 4, 4]);
     expect(deck.filter((c) => c.kind === "number" && c.value === 0)).toHaveLength(4);
   });

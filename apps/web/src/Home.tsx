@@ -4,7 +4,7 @@ import { CardFace } from "./CardFace.tsx";
 import { codeFromUrl, createRoom, joinRoom, type GameRoom } from "./connection.ts";
 
 /** Cartas da abertura: 9 vermelho, inverter amarelo, +4, pular verde e 7 azul. */
-const FAN = [9, 36, 101, 60, 82];
+const FAN = [10, 37, 102, 61, 83];
 
 export function Home({ notice, onEnter }: { notice: string; onEnter: (room: GameRoom) => void }) {
   const [nickname, setNickname] = useState("");
