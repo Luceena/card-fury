@@ -20,6 +20,15 @@ npm run build
 PORT=2567 npm start
 ```
 
+## Publicar
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Luceena/card-fury)
+
+O `render.yaml` descreve o serviço no plano grátis do Render. Depois da primeira publicação, cada mudança na `main` vai ao ar quando o CI passa.
+
+- Após 15 minutos sem ninguém, o servidor dorme. O próximo acesso espera cerca de 1 minuto.
+- As salas ficam só na memória: publicar uma versão nova, ou o Render reiniciar o servidor, encerra as partidas abertas.
+
 ## Testar
 
 ```bash
