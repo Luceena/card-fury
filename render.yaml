@@ -1,0 +1,23 @@
+# Publicação no Render: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: card-fury
+    runtime: node
+    plan: free
+    region: virginia # a mais perto do Brasil; não dá para trocar depois de criar
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    # Sem o npm no meio, o servidor recebe direto o aviso de desligar.
+    startCommand: node apps/server/src/index.ts
+    healthCheckPath: /__healthcheck # rota do próprio Colyseus
+    # Publica cada mudança da main depois que o CI passa. Publicar encerra as partidas abertas.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      ignoredPaths:
+        - "**/*.md"
+        - e2e/**
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "26" # a mesma do CI

@@ -11,6 +11,9 @@ export const createRoom = (nickname: string) => client.create("game", { nickname
 export const joinRoom = (code: string, nickname: string) =>
   client.joinById<ServerRoom>(code, { nickname });
 
+/** O Render grátis desliga o servidor após 15 minutos sem receber nada, mesmo com gente na sala. */
+const KEEP_AWAKE_MS = 5 * 60_000;
+
 /** A sala desta aba, guardada para voltar depois de recarregar a página. */
 const SEAT_KEY = "card-fury:seat";
 
@@ -36,7 +39,11 @@ export function keepSeat(room: GameRoom) {
   const save = () => sessionStorage.setItem(SEAT_KEY, room.reconnectionToken);
   save();
   room.onReconnect(save);
-  room.onLeave(() => sessionStorage.removeItem(SEAT_KEY));
+  const awake = setInterval(() => room.ping(() => {}), KEEP_AWAKE_MS);
+  room.onLeave(() => {
+    clearInterval(awake);
+    sessionStorage.removeItem(SEAT_KEY);
+  });
   Object.assign(room.reconnection, { minUptime: 0, maxDelay: 3000, maxRetries: 100, maxEnqueuedMessages: 0 });
 }
 
