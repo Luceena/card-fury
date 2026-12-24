@@ -1,0 +1,24 @@
+/** Valores que cada opção da sala aceita. */
+export const ROOM_RULE_OPTIONS = {
+  /** Permite responder a um +2 ou +4 com outro, somando a compra. */
+  stacking: [false, true],
+  /** Quanto se compra na própria vez. */
+  draw: ["one", "untilPlayable"],
+  handSize: [5, 7, 10],
+  /** 0 significa sem limite. */
+  turnSeconds: [0, 15, 30, 60],
+  /** Cartas compradas por quem esquece de avisar a última carta. 0 desliga o aviso. */
+  lastCardPenalty: [0, 2, 4],
+} as const;
+
+export type RoomRules = {
+  readonly [K in keyof typeof ROOM_RULE_OPTIONS]: (typeof ROOM_RULE_OPTIONS)[K][number];
+};
+
+export const CLASSIC_RULES: RoomRules = {
+  stacking: false,
+  draw: "one",
+  handSize: 7,
+  turnSeconds: 30,
+  lastCardPenalty: 2,
+};
