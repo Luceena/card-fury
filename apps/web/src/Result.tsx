@@ -1,5 +1,6 @@
 import { MIN_PLAYERS } from "@card-fury/rules";
 import type { GameRoom, RoomState } from "./connection.ts";
+import { winsText } from "./labels.ts";
 import { useRequest } from "./useRequest.ts";
 
 export function Result({ room, state, onChangeRules }: { room: GameRoom; state: RoomState; onChangeRules: () => void }) {
@@ -9,6 +10,7 @@ export function Result({ room, state, onChangeRules }: { room: GameRoom; state: 
   const winner = state.players[state.winnerId]?.nickname;
   const alone = Object.keys(state.players).length < MIN_PLAYERS;
   const ranking = Object.entries(state.players).sort(([, a], [, b]) => a.cardCount - b.cardCount);
+  const scores = Object.entries(state.players).sort(([, a], [, b]) => b.wins - a.wins);
 
   return (
     <main className="result">
@@ -26,6 +28,17 @@ export function Result({ room, state, onChangeRules }: { room: GameRoom; state: 
           </li>
         ))}
       </ul>
+      <section className="scoreboard">
+        <h2>Placar da noite</h2>
+        <ol className="player-list">
+          {scores.map(([id, player]) => (
+            <li key={id}>
+              {player.nickname}
+              <strong>{winsText(player.wins)}</strong>
+            </li>
+          ))}
+        </ol>
+      </section>
       <footer className="bar">
         {refusal && <p role="alert">{refusal}</p>}
         {isHost ? (

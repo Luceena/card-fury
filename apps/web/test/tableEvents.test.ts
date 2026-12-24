@@ -1,0 +1,77 @@
+import { createDeck } from "@card-fury/rules";
+import { expect, test } from "vitest";
+import type { RoomState } from "../src/connection.ts";
+import { attackPower, tableEvents } from "../src/tableEvents.ts";
+
+const deck = createDeck();
+const idOf = (kind: string) => deck.find((card) => card.kind === kind)!.id;
+
+function state(changes: Partial<RoomState>, counts = { me: 5, ana: 5 }): RoomState {
+  const players = Object.fromEntries(
+    Object.entries(counts).map(([id, cardCount]) => [id, { nickname: id, isBot: false, connected: true, wins: 0, cardCount }]),
+  );
+  return {
+    players,
+    hostId: "me",
+    rules: {},
+    phase: "playing",
+    turnId: "ana",
+    secondsLeft: 0,
+    direction: 1,
+    topCardId: idOf("number"),
+    color: "red",
+    pendingDraw: 0,
+    drawPileCount: 50,
+    unannouncedId: "",
+    winnerId: "",
+    ...changes,
+  };
+}
+
+const between = (before: RoomState, now: RoomState) => tableEvents(before, now, "me");
+
+test("um +4 sem acúmulo atinge quem comprou", () => {
+  const now = state({ topCardId: idOf("wild4"), turnId: "me" }, { me: 4, ana: 9 });
+  expect(between(state({ turnId: "me" }), now)).toEqual([
+    { type: "drawAttack", total: 4, victimId: "ana", taken: true },
+  ]);
+});
+
+test("com acúmulo, o efeito usa o total e repete quando alguém compra tudo", () => {
+  const two = state({ topCardId: idOf("draw2"), pendingDraw: 2, turnId: "ana" });
+  const six = state({ topCardId: idOf("wild4"), pendingDraw: 6, turnId: "me" }, { me: 5, ana: 4 });
+  expect(between(two, six)).toEqual([
+    { type: "drawAttack", total: 6, victimId: "me", taken: false },
+    { type: "myTurn" },
+  ]);
+  const taken = state({ topCardId: idOf("wild4"), turnId: "ana" }, { me: 11, ana: 4 });
+  expect(between(six, taken)).toEqual([{ type: "drawAttack", total: 6, victimId: "me", taken: true }]);
+});
+
+test("comprar da pilha e ser acusado são coisas diferentes", () => {
+  expect(between(state({}), state({}, { me: 5, ana: 6 }))).toEqual([{ type: "cardDrawn" }]);
+  expect(between(state({ unannouncedId: "ana" }, { me: 5, ana: 1 }), state({}, { me: 5, ana: 3 }))).toEqual([
+    { type: "caught" },
+  ]);
+});
+
+test("o relógio andando não é um acontecimento", () => {
+  expect(between(state({ turnId: "me", secondsLeft: 9 }), state({ turnId: "me", secondsLeft: 8 }))).toEqual([]);
+});
+
+test("avisa a vez também quando a partida começa por mim", () => {
+  expect(between(state({ phase: "lobby" }), state({ turnId: "me" }))).toEqual([{ type: "myTurn" }]);
+  expect(tableEvents(undefined, state({ turnId: "me" }), "me")).toEqual([{ type: "myTurn" }]);
+});
+
+test("a vitória encerra os outros avisos", () => {
+  expect(between(state({}), state({ phase: "finished", winnerId: "ana", turnId: "" }))).toEqual([
+    { type: "gameWon", mine: false },
+  ]);
+});
+
+test("a força cresce com o total e para em +12", () => {
+  const powers = [2, 4, 6, 8, 10, 12].map(attackPower);
+  expect(powers).toEqual([...powers].sort((a, b) => a - b));
+  expect([powers[0], powers.at(-1), attackPower(30)]).toEqual([0, 1, 1]);
+});

@@ -78,6 +78,11 @@ test("celular e computador jogam uma partida completa e pedem revanche", async (
   await expect(ana.locator(".hand li")).toHaveCount(5);
   await expect(beto.locator(".hand li")).toHaveCount(5);
 
+  await ana.getByRole("button", { name: "Reagir" }).click();
+  await ana.getByRole("button", { name: "Fogo" }).click();
+  await expect(beto.locator(".opponent .reaction")).toHaveText("🔥");
+  await expect(beto.locator(".reaction")).toHaveCount(0);
+
   const finished = ana.getByRole("button", { name: "Jogar de novo" });
   await expect(async () => {
     for (const page of [ana, beto]) {
@@ -91,6 +96,7 @@ test("celular e computador jogam uma partida completa e pedem revanche", async (
   }).toPass({ timeout: 100_000, intervals: [50] });
 
   await expect(ana.getByRole("heading", { level: 1 })).toHaveText(/venceu/);
+  await expect(beto.locator(".scoreboard li")).toHaveText([/1 vitória$/, /0 vitórias$/]);
   await finished.click();
   await expect(beto.locator(".hand li")).toHaveCount(5);
   expect(errors).toEqual([]);

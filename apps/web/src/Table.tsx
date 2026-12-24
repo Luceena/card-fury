@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { CardBack, CardFace, ColorShape } from "./CardFace.tsx";
 import type { GameRoom, RoomState } from "./connection.ts";
 import { cardName, COLOR_NAMES } from "./labels.ts";
+import { ReactionBubble, ReactionPicker, useReactions, type ReactionsById } from "./Reactions.tsx";
+import { setMuted, useMuted } from "./sound.ts";
 import { useRequest } from "./useRequest.ts";
 
 const KIND_ORDER = ["number", "skip", "reverse", "draw2", "wild", "wild4"];
@@ -16,6 +18,7 @@ function sortHand(ids: readonly number[]): Card[] {
 
 export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
   const { attempt, refusal, refuse } = useRequest();
+  const reactions = useReactions(room);
   const [choosing, setChoosing] = useState<Card | null>(null);
 
   const me = state.players[room.sessionId]!;
@@ -56,6 +59,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
             cardCount={state.players[id]!.cardCount}
             connected={state.players[id]!.connected}
             hasTurn={state.turnId === id}
+            reaction={reactions[id]}
             onAccuse={
               state.unannouncedId === id ? () => attempt(room.request("accuse", { targetId: id })) : undefined
             }
@@ -84,10 +88,13 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
           </span>
         </div>
         <LeaveButton onLeave={() => room.leave()} />
+        <SoundButton />
+        <ReactionPicker onReact={(emoji) => attempt(room.request("react", { emoji }))} />
         <Direction clockwise={state.direction === 1} />
       </section>
 
       <section className="mine" aria-label="Sua mão">
+        <ReactionBubble reaction={reactions[room.sessionId]} />
         <p className="status" role="status" data-mine={myTurn}>
           {statusText()}
         </p>
@@ -149,6 +156,15 @@ function LeaveButton({ onLeave }: { onLeave: () => void }) {
   );
 }
 
+function SoundButton() {
+  const muted = useMuted();
+  return (
+    <button className="sound" aria-pressed={!muted} onClick={() => setMuted(!muted)}>
+      {muted ? "Sem som" : "Com som"}
+    </button>
+  );
+}
+
 function TurnClock({ seconds, limit }: { seconds: number; limit: number }) {
   if (seconds === 0) return null;
   return (
@@ -161,11 +177,12 @@ function TurnClock({ seconds, limit }: { seconds: number; limit: number }) {
   );
 }
 
-function Opponent(props: { nickname: string; cardCount: number; connected: boolean; hasTurn: boolean; onAccuse?: () => void }) {
-  const { nickname, cardCount, connected, hasTurn, onAccuse } = props;
+function Opponent(props: { nickname: string; cardCount: number; connected: boolean; hasTurn: boolean; reaction?: ReactionsById[string]; onAccuse?: () => void }) {
+  const { nickname, cardCount, connected, hasTurn, reaction, onAccuse } = props;
   const gained = useGain(cardCount);
   return (
     <li className="opponent" aria-current={hasTurn || undefined}>
+      <ReactionBubble reaction={reaction} />
       <span className="name">{nickname}</span>
       <span className="count">
         <strong>{cardCount}</strong> {cardCount === 1 ? "carta" : "cartas"}

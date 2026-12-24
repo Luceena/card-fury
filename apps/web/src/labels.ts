@@ -32,7 +32,7 @@ export const RULE_LABELS: { [K in keyof RoomRules]: { title: string; value: (v: 
   },
 };
 
-type RoomRefusal = "notHost" | "gameInProgress" | "gameNotStarted" | "notEnoughPlayers" | "roomFull" | "unknownBot";
+type RoomRefusal = "notHost" | "gameInProgress" | "gameNotStarted" | "notEnoughPlayers" | "roomFull" | "unknownBot" | "tooManyReactions";
 
 const REFUSALS: Record<Refusal | RoomRefusal, string> = {
   gameOver: "A partida já terminou.",
@@ -53,7 +53,10 @@ const REFUSALS: Record<Refusal | RoomRefusal, string> = {
   notEnoughPlayers: "São precisos pelo menos 2 jogadores.",
   roomFull: "A sala já está cheia.",
   unknownBot: "Esse bot já saiu da sala.",
+  tooManyReactions: "Espere um instante para reagir de novo.",
 };
+
+export const winsText = (wins: number) => `${wins} ${wins === 1 ? "vitória" : "vitórias"}`;
 
 /** Texto para um pedido que o servidor recusou ou que não chegou até ele. */
 export function refusalText(error: unknown): string {

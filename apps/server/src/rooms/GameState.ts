@@ -8,6 +8,8 @@ export const Player = schema({
   isBot: t.boolean().default(false),
   /** Falso enquanto a conexão está caída e o lugar, guardado. */
   connected: t.boolean().default(true),
+  /** Vitórias desde que entrou na sala. */
+  wins: t.uint8().default(0),
   /** Quantas cartas tem na mão. */
   cardCount: t.uint8().default(0),
   /** Só o dono recebe. */

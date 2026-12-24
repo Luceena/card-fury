@@ -311,8 +311,18 @@ test("uma pessoa joga com bots até o fim, sem ver as cartas deles, e pede revan
     );
     expect(played.size).toBeGreaterThan(2);
     expect(room.state.players.get(room.state.winnerId)!.cardCount).toBe(0);
+    const wins = [...room.state.players.values()].reduce((sum, player) => sum + player.wins, 0);
+    expect(wins).toBe(match + 1);
   }
 }, 60_000);
+
+test("todos veem a reação de quem reagiu, uma de cada vez", async () => {
+  const { host, clients } = await openRoom(2);
+  const seen = Promise.all(clients.map((c) => new Promise((resolve) => c.onMessage("reaction", resolve))));
+  await host.request("react", { emoji: "🔥" });
+  expect(await seen).toEqual([1, 2].map(() => ({ playerId: host.sessionId, emoji: "🔥" })));
+  expect(await reasonOf(host.request("react", { emoji: "🔥" }))).toBe("tooManyReactions");
+});
 
 test("um bot que fica com uma carta e continua na vez não trava a partida", async () => {
   const { host, room } = await openRoom(1);

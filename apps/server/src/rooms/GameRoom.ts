@@ -6,6 +6,7 @@ import {
   createGame,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  REACTIONS,
   ROOM_RULE_OPTIONS,
   tableOf,
   type Action,
@@ -35,12 +36,16 @@ const RulesMessage = z.object({
 }).partial();
 const PlayMessage = z.object({ cardId: z.int(), color: z.enum(COLORS).optional() });
 const AccuseMessage = z.object({ targetId: z.string() });
+const ReactMessage = z.object({ emoji: z.enum(REACTIONS) });
 const RemoveBotMessage = z.object({ botId: z.string() });
 
 type Reply = { reject(reason: string): unknown };
 
 /** Vez de quem caiu, em sala sem limite de tempo. */
 const ABSENT_TURN_SECONDS = 60;
+
+/** Intervalo mínimo entre duas reações da mesma pessoa, em milissegundos. */
+const REACTION_INTERVAL = 700;
 
 /** Um para cada lugar que pode sobrar, já que toda sala tem ao menos uma pessoa. */
 const BOT_NAMES = ["Bot Brasa", "Bot Trovão", "Bot Faísca", "Bot Fumaça", "Bot Vulcão"];
@@ -68,6 +73,7 @@ export class GameRoom extends Room<{ state: GameState }> {
   private game: Game | null = null;
   private turnClock: Delayed | null = null;
   private botTimers: Delayed[] = [];
+  private lastReactions = new WeakMap<Client, number>();
 
   // Cada mensagem é respondida: aceita, ou recusada com um motivo que a tela traduz.
   // Mensagem fora do formato desconecta quem a enviou.
@@ -119,6 +125,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     accuse: validate(AccuseMessage, (client: Client, { targetId }, ctx: Reply) =>
       this.act(ctx, { type: "accuse", playerId: client.sessionId, targetId }),
     ),
+    react: validate(ReactMessage, (client: Client, { emoji }, ctx: Reply) => {
+      const now = Date.now();
+      if (now - (this.lastReactions.get(client) ?? 0) < REACTION_INTERVAL) return ctx.reject("tooManyReactions");
+      this.lastReactions.set(client, now);
+      this.broadcast("reaction", { playerId: client.sessionId, emoji });
+    }),
   };
 
   override async onCreate() {
@@ -191,8 +203,12 @@ export class GameRoom extends Room<{ state: GameState }> {
     if (endsTurn || this.state.turnId !== previousTurnId) this.restartTurnClock();
     this.scheduleBots();
 
+    const { winnerId } = this.game;
+    if (winnerId === null) return;
+    // Sobrar sozinho na mesa encerra a partida, mas não conta no placar.
+    if (action.type === "play") this.state.players.get(winnerId)!.wins++;
     // Terminada a partida, a sala volta a aceitar gente para a revanche.
-    if (this.game.winnerId !== null) void this.unlock();
+    void this.unlock();
   }
 
   private isBot(playerId: string) {

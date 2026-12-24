@@ -351,6 +351,17 @@ form .primary {
   text-align: right;
 }
 
+.scoreboard {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.scoreboard ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .bar {
   position: sticky;
   bottom: 0;
@@ -538,17 +549,151 @@ form .primary {
   rotate: 180deg;
 }
 
-.center > .leave {
+.center > .leave,
+.center > .sound {
   position: absolute;
   right: 0.6rem;
-  bottom: 0;
   background: var(--table);
   color: var(--muted);
+}
+
+.center > .leave {
+  bottom: 0;
+}
+
+.center > .sound {
+  top: 0;
+}
+
+.center > .reactions {
+  position: absolute;
+  bottom: 0;
+  left: 0.6rem;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+}
+
+.reactions > button {
+  background: var(--table);
+  color: var(--muted);
+}
+
+.reaction-options {
+  display: flex;
+  padding: 0.25rem;
+  background: var(--table);
+}
+
+.reaction-options button {
+  width: 2.9rem;
+  padding: 0;
+  background: none;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.reaction {
+  position: absolute;
+  right: 0.3rem;
+  bottom: 0;
+  z-index: 1;
+  font-size: 2.2rem;
+  line-height: 1.1;
+  pointer-events: none;
+  animation: reaction 2.5s forwards;
+}
+
+.mine .reaction {
+  top: 0;
+  right: 1rem;
+  bottom: auto;
+  font-size: 3rem;
+}
+
+/* Impacto das cartas de compra. --power vai de 0 (+2) a 1 (+12 ou mais). */
+
+.attack {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.attack > * {
+  position: relative;
+}
+
+.attack > .attack-wash,
+.attack > .attack-burst,
+.attack > i {
+  position: absolute;
+}
+
+.attack-wash {
+  inset: 0;
+  background: var(--ink);
+  opacity: 0;
+}
+
+.attack[data-heavy="true"] .attack-wash {
+  animation: attack-wash var(--duration) ease-out;
+}
+
+.attack-burst {
+  --width: calc(64vmin + 68vmax * var(--power));
+  top: calc(50% - var(--width) / 2);
+  left: calc(50% - var(--width) / 2);
+  width: var(--width);
+  height: var(--width);
+  background: var(--active);
+  clip-path: polygon(50% 0, 57% 27%, 78% 8%, 71% 33%, 100% 28%, 77% 47%, 98% 66%, 72% 63%, 80% 92%, 58% 73%, 47% 100%, 41% 74%, 17% 90%, 28% 63%, 0 64%, 24% 48%, 3% 24%, 31% 33%, 25% 6%, 44% 28%);
+  animation: attack-burst var(--duration) cubic-bezier(0.15, 0.9, 0.3, 1) both;
+}
+
+.attack > strong {
+  font: 900 calc(34vmin + 32vmin * var(--power)) / 0.85 var(--display);
+  color: var(--ink);
+  animation: attack-number var(--duration) both;
+}
+
+.attack > span {
+  margin-top: 1rem;
+  padding: 0.2rem 0.9rem;
+  background: var(--ink);
+  color: var(--bone);
+  font: 800 calc(1.3rem + 0.9rem * var(--power)) / 1.2 var(--display);
+  text-align: center;
+  animation: attack-text var(--duration) both;
+}
+
+.attack > i {
+  top: 50%;
+  left: 50%;
+  width: calc((1rem + 2.2rem * var(--power)) * var(--size));
+  height: calc((0.6rem + 1.5rem * var(--power)) * var(--size));
+  background: var(--active);
+  clip-path: polygon(0 40%, 60% 0, 100% 70%, 30% 100%);
+  animation: attack-shard calc(var(--duration) * 0.8) cubic-bezier(0.1, 0.7, 0.4, 1) 0.1s both;
+}
+
+.attack > i:nth-of-type(3n) {
+  background: var(--bone);
+}
+
+.attack[data-brutal="true"] .attack-burst {
+  animation-name: attack-burst-twice;
 }
 
 /* Minha mão */
 
 .mine {
+  position: relative;
   display: grid;
   justify-items: center;
   padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
@@ -743,6 +888,114 @@ form .primary {
   }
 }
 
+@keyframes reaction {
+  0% {
+    transform: scale(0.2) rotate(-25deg);
+  }
+  12% {
+    transform: scale(1.35) rotate(8deg);
+  }
+  20%,
+  80% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-0.8rem);
+    opacity: 0;
+  }
+}
+
+@keyframes attack-wash {
+  8%,
+  70% {
+    opacity: calc(0.35 + 0.45 * var(--power));
+  }
+}
+
+@keyframes attack-burst {
+  0% {
+    transform: scale(0) rotate(-25deg);
+  }
+  18%,
+  72% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.15) rotate(4deg);
+    opacity: 0;
+  }
+}
+
+@keyframes attack-burst-twice {
+  0% {
+    transform: scale(0) rotate(-25deg);
+  }
+  9% {
+    transform: scale(0.75);
+  }
+  13% {
+    transform: scale(0.62) rotate(-6deg);
+  }
+  22%,
+  75% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.2) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes attack-number {
+  0% {
+    transform: scale(calc(2 + 3 * var(--power))) rotate(-16deg);
+    opacity: 0;
+  }
+  10% {
+    transform: scale(0.88) rotate(-4deg);
+    opacity: 1;
+  }
+  17%,
+  75% {
+    transform: rotate(-6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.1) rotate(-6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes attack-text {
+  0%,
+  12% {
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes attack-shard {
+  from {
+    transform: translate(-50%, -50%) rotate(var(--angle)) translateX(0);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(var(--angle)) translateX(calc((32vmin + 60vmax * var(--power)) * var(--reach))) rotate(var(--spin));
+    opacity: 0;
+  }
+}
+
 @keyframes gain {
   0% {
     transform: scale(1.8);
@@ -766,5 +1019,20 @@ form .primary {
   }
   .gain {
     animation: gain 1.6s steps(1, end) forwards !important;
+  }
+  .reaction {
+    animation: none !important;
+  }
+  /* Sem movimento, o impacto vira só o número e o texto por um instante. */
+  .attack > :not(strong, span) {
+    display: none;
+  }
+  .attack > strong,
+  .attack > span {
+    animation: none !important;
+  }
+  .attack > strong {
+    padding: 0.2em;
+    background: var(--active);
   }
 }

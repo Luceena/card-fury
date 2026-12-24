@@ -1,6 +1,7 @@
 import { MAX_PLAYERS, MIN_PLAYERS, type RoomRules } from "@card-fury/rules";
 import { useState } from "react";
 import type { GameRoom, RoomState } from "./connection.ts";
+import { winsText } from "./labels.ts";
 import { RulesEditor, RulesSummary } from "./Rules.tsx";
 import { useRequest } from "./useRequest.ts";
 
@@ -25,6 +26,7 @@ export function Lobby({ room, state }: { room: GameRoom; state: RoomState }) {
               {player.nickname}
               {id === room.sessionId && " (você)"}
               {!player.connected ? <small>sem conexão</small> : id === state.hostId && <small>controla a sala</small>}
+              {player.wins > 0 && <small>{winsText(player.wins)}</small>}
               {isHost && player.isBot && (
                 <button
                   className="quiet"

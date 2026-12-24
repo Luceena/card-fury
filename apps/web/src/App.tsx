@@ -1,7 +1,8 @@
 import { CloseCode } from "@colyseus/sdk";
 import { useRoomState } from "@colyseus/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { keepSeat, resumeRoom, type GameRoom, type RoomState } from "./connection.ts";
+import { Effects } from "./Effects.tsx";
 import { Home } from "./Home.tsx";
 import { Lobby } from "./Lobby.tsx";
 import { Result } from "./Result.tsx";
@@ -85,11 +86,17 @@ function Screen({ room }: { room: GameRoom }) {
 
   // O primeiro estado chega logo depois da conexão.
   if (!state?.players?.[room.sessionId]) return null;
+  // Fica por fora das telas para acompanhar a passagem de uma para a outra.
+  const withEffects = (screen: ReactNode) => (
+    <Effects state={state} myId={room.sessionId}>
+      {screen}
+    </Effects>
+  );
   if (state.phase === "playing" && state.players[room.sessionId]!.cardCount > 0) {
-    return <Table room={room} state={state} />;
+    return withEffects(<Table room={room} state={state} />);
   }
   // Quem entra depois do fim não participou, então vai direto para a sala.
   const showResult = state.phase === "finished" && !dismissed;
-  if (showResult) return <Result room={room} state={state} onChangeRules={() => setDismissed(true)} />;
-  return <Lobby room={room} state={state} />;
+  if (showResult) return withEffects(<Result room={room} state={state} onChangeRules={() => setDismissed(true)} />);
+  return withEffects(<Lobby room={room} state={state} />);
 }

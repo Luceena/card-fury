@@ -44,7 +44,7 @@ export type GameRoom = Awaited<ReturnType<typeof createRoom>>;
 
 /** O estado da sala como objeto comum, do jeito que `useRoomState` entrega. */
 export interface RoomState {
-  players: Record<string, { nickname: string; isBot: boolean; connected: boolean; cardCount: number; hand?: number[]; drawnCardId?: number }>;
+  players: Record<string, { nickname: string; isBot: boolean; connected: boolean; wins: number; cardCount: number; hand?: number[]; drawnCardId?: number }>;
   hostId: string;
   rules: object;
   phase: "lobby" | "playing" | "finished";
