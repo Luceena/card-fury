@@ -25,9 +25,23 @@ export function Lobby({ room, state }: { room: GameRoom; state: RoomState }) {
               {player.nickname}
               {id === room.sessionId && " (você)"}
               {!player.connected ? <small>sem conexão</small> : id === state.hostId && <small>controla a sala</small>}
+              {isHost && player.isBot && (
+                <button
+                  className="quiet"
+                  aria-label={`Remover ${player.nickname}`}
+                  onClick={() => attempt(room.request("removeBot", { botId: id }))}
+                >
+                  Remover
+                </button>
+              )}
             </li>
           ))}
         </ul>
+        {isHost && players.length < MAX_PLAYERS && (
+          <button className="add-bot" onClick={() => attempt(room.request("addBot"))}>
+            Adicionar bot
+          </button>
+        )}
       </section>
       <section>
         <h2>Regras desta sala</h2>

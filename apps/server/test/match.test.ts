@@ -1,4 +1,4 @@
-import { canPlay, cardById, CLASSIC_RULES, COLORS, type Card, type Color, type RoomRules } from "@card-fury/rules";
+import { canPlay, cardById, CLASSIC_RULES, COLORS, createDeck, type Card, type Color, type Game, type RoomRules } from "@card-fury/rules";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import server from "../src/app.ts";
@@ -251,4 +251,103 @@ test("quem não volta a tempo perde o lugar, e a sala muda de mão", async () =>
   await vi.waitFor(() => expect(room.state.players.size).toBe(2));
   expect(room.state.hostId).toBe(clients[1]!.sessionId);
   expect(room.state.phase).toBe("playing");
+});
+
+test("quem controla a sala completa os lugares com bots e pode tirá-los", async () => {
+  const { host, clients, room, settle } = await openRoom(2);
+  const guest = clients[1]!;
+  expect(await reasonOf(guest.request("addBot"))).toBe("notHost");
+  for (let i = 0; i < 4; i++) await host.request("addBot");
+  await settle();
+  const bots = [...guest.state.players.entries()].filter(([, player]) => player.isBot);
+  expect(new Set(bots.map(([, bot]) => bot.nickname)).size).toBe(4);
+
+  // Com 6 à mesa, não entra mais ninguém.
+  expect(await reasonOf(host.request("addBot"))).toBe("roomFull");
+  await expect(colyseus.sdk.joinById(host.roomId, { nickname: "Extra" })).rejects.toThrow();
+
+  const botId = bots[1]![0];
+  expect(await reasonOf(guest.request("removeBot", { botId }))).toBe("notHost");
+  expect(await reasonOf(host.request("removeBot", { botId: guest.sessionId }))).toBe("unknownBot");
+  await host.request("removeBot", { botId });
+  expect(room.state.players.size).toBe(5);
+
+  // O lugar do bot volta a servir para uma pessoa.
+  await colyseus.sdk.joinById(host.roomId, { nickname: "Carla" });
+  expect(room.state.players.size).toBe(6);
+  expect(await reasonOf(host.request("addBot"))).toBe("roomFull");
+
+  await host.request("start");
+  expect(await reasonOf(host.request("removeBot", { botId: "bot-1" }))).toBe("gameInProgress");
+});
+
+test("um bot nunca assume o controle da sala", async () => {
+  const { host, room } = await openRoom(1);
+  await host.request("addBot");
+  const beto = await colyseus.sdk.joinById(host.roomId, { nickname: "Beto" });
+  await host.leave();
+  await vi.waitFor(() => expect(room.state.hostId).toBe(beto.sessionId));
+});
+
+test("uma pessoa joga com bots até o fim, sem ver as cartas deles, e pede revanche", async () => {
+  const { host, room } = await openRoom(1);
+  room.botPace = 0;
+  room.patchRate = 2;
+  for (let i = 0; i < 3; i++) await host.request("addBot");
+  await host.request("setRules", { handSize: 5, stacking: true });
+
+  for (let match = 0; match < 2; match++) {
+    await host.request("start");
+    const played = new Set<string>();
+    await vi.waitFor(
+      async () => {
+        played.add(room.state.turnId);
+        expectNoLeak(host);
+        // O navegador pode estar um instante atrás do servidor; nesse caso, tenta de novo.
+        if (host.state.turnId === host.sessionId) await takeTurn(host);
+        expect(room.state.phase).toBe("finished");
+      },
+      { timeout: 25_000, interval: 1 },
+    );
+    expect(played.size).toBeGreaterThan(2);
+    expect(room.state.players.get(room.state.winnerId)!.cardCount).toBe(0);
+  }
+}, 60_000);
+
+test("um bot que fica com uma carta e continua na vez não trava a partida", async () => {
+  const { host, room } = await openRoom(1);
+  room.botPace = 0;
+  room.patchRate = 2;
+  await host.request("addBot");
+  await host.request("start");
+
+  // A trava dependia de sorteio, por isso a situação se repete.
+  for (let i = 0; i < 60; i++) {
+    const deck = createDeck();
+    const take = (kind: Card["kind"]) =>
+      deck.splice(deck.findIndex((card) => card.kind === kind && "color" in card && card.color === "red"), 1)[0]!;
+    const inside = room as unknown as { game: Game; scheduleBots(): void };
+    const botHand = [take("skip"), take("number")];
+    inside.game = {
+      ...inside.game,
+      players: [
+        { id: host.sessionId, hand: deck.splice(0, 2) },
+        { id: "bot-1", hand: botHand },
+      ],
+      turn: 1,
+      direction: 1,
+      discardPile: [take("number")],
+      drawPile: deck,
+      color: "red",
+      pendingDraw: 0,
+      drawnCardId: null,
+      lastCard: null,
+      winnerId: null,
+    };
+    room.state.turnId = "bot-1";
+    room.state.unannouncedId = "";
+    room.state.winnerId = "";
+    inside.scheduleBots();
+    await vi.waitFor(() => expect(room.state.winnerId).toBe("bot-1"), { interval: 1 });
+  }
 });

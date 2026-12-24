@@ -5,6 +5,7 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 
 export const Player = schema({
   nickname: t.string().default(""),
+  isBot: t.boolean().default(false),
   /** Falso enquanto a conexão está caída e o lugar, guardado. */
   connected: t.boolean().default(true),
   /** Quantas cartas tem na mão. */
@@ -27,9 +28,9 @@ export type Rules = SchemaType<typeof Rules>;
 
 /** Tudo aqui chega a todos na sala, menos o que está marcado com `.view()`. */
 export const GameState = schema({
-  /** Jogadores por sessionId, na ordem da mesa. */
+  /** Jogadores na ordem da mesa: pessoas pelo sessionId, bots por um id próprio. */
   players: t.map(Player),
-  /** sessionId de quem controla a sala. */
+  /** sessionId de quem controla a sala. Nunca é um bot. */
   hostId: t.string().default(""),
   rules: Rules,
   /** "lobby", "playing" ou "finished". */

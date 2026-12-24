@@ -1,11 +1,13 @@
 import { randomInt } from "node:crypto";
 import {
   applyAction,
+  chooseBotMove,
   COLORS,
   createGame,
   MAX_PLAYERS,
   MIN_PLAYERS,
   ROOM_RULE_OPTIONS,
+  tableOf,
   type Action,
   type Game,
   type RoomRules,
@@ -33,11 +35,23 @@ const RulesMessage = z.object({
 }).partial();
 const PlayMessage = z.object({ cardId: z.int(), color: z.enum(COLORS).optional() });
 const AccuseMessage = z.object({ targetId: z.string() });
+const RemoveBotMessage = z.object({ botId: z.string() });
 
 type Reply = { reject(reason: string): unknown };
 
 /** Vez de quem caiu, em sala sem limite de tempo. */
 const ABSENT_TURN_SECONDS = 60;
+
+/** Um para cada lugar que pode sobrar, já que toda sala tem ao menos uma pessoa. */
+const BOT_NAMES = ["Bot Brasa", "Bot Trovão", "Bot Faísca", "Bot Fumaça", "Bot Vulcão"];
+
+/** Tempos dos bots, em milissegundos. Dão às pessoas a chance de acompanhar e de reagir. */
+const BOT_THINKING = { min: 1200, max: 2200 };
+const BOT_ANNOUNCE = 2000;
+/** Espera maior enquanto alguém ainda pode avisar ou ser acusado. */
+const BOT_LAST_CARD_WAIT = 3500;
+const BOT_ANNOUNCE_CHANCE = 0.8;
+const BOT_ACCUSE_CHANCE = 0.5;
 
 /** Sorteio imprevisível, ao contrário de `Math.random`. */
 const secureRandom = () => randomInt(2 ** 32) / 2 ** 32;
@@ -49,8 +63,11 @@ export class GameRoom extends Room<{ state: GameState }> {
   seatHoldSeconds = 5 * 60;
   /** Duração de cada segundo do relógio. Os testes encurtam. */
   tickMs = 1000;
+  /** Multiplica os tempos dos bots. Os testes encurtam. */
+  botPace = 1;
   private game: Game | null = null;
   private turnClock: Delayed | null = null;
+  private botTimers: Delayed[] = [];
 
   // Cada mensagem é respondida: aceita, ou recusada com um motivo que a tela traduz.
   // Mensagem fora do formato desconecta quem a enviou.
@@ -60,6 +77,25 @@ export class GameRoom extends Room<{ state: GameState }> {
       if (refusal) return ctx.reject(refusal);
       Object.assign(this.state.rules, rules);
     }),
+    addBot: (client: Client, _message: unknown, ctx: Reply) => {
+      const refusal = this.checkHostBetweenGames(client);
+      if (refusal) return ctx.reject(refusal);
+      // Conta também quem está entrando agora e quem caiu, mas tem o lugar guardado.
+      if (this.hasReachedMaxClients()) return ctx.reject("roomFull");
+      const index = BOT_NAMES.findIndex((_, i) => !this.state.players.has(`bot-${i + 1}`));
+      const bot = new Player();
+      bot.nickname = BOT_NAMES[index]!;
+      bot.isBot = true;
+      this.state.players.set(`bot-${index + 1}`, bot);
+      this.updateSeats();
+    },
+    removeBot: validate(RemoveBotMessage, (client: Client, { botId }, ctx: Reply) => {
+      const refusal = this.checkHostBetweenGames(client);
+      if (refusal) return ctx.reject(refusal);
+      if (!this.isBot(botId)) return ctx.reject("unknownBot");
+      this.state.players.delete(botId);
+      this.updateSeats();
+    }),
     start: (client: Client, _message: unknown, ctx: Reply) => {
       const refusal = this.checkHostBetweenGames(client);
       if (refusal) return ctx.reject(refusal);
@@ -68,6 +104,7 @@ export class GameRoom extends Room<{ state: GameState }> {
       this.game = createGame([...this.state.players.keys()], rules, secureRandom);
       syncGame(this.game, this.state);
       this.restartTurnClock();
+      this.scheduleBots();
       void this.lock();
     },
     play: validate(PlayMessage, (client: Client, message, ctx: Reply) =>
@@ -122,7 +159,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     client.view?.dispose();
     this.state.players.delete(client.sessionId);
     if (this.state.hostId === client.sessionId) {
-      this.state.hostId = [...this.state.players.keys()][0] ?? "";
+      const next = [...this.state.players].find(([, player]) => !player.isBot);
+      this.state.hostId = next?.[0] ?? "";
     }
   }
 
@@ -151,9 +189,58 @@ export class GameRoom extends Room<{ state: GameState }> {
       action.type === "timeout" ||
       (action.type === "draw" && this.game.drawnCardId === null);
     if (endsTurn || this.state.turnId !== previousTurnId) this.restartTurnClock();
+    this.scheduleBots();
 
     // Terminada a partida, a sala volta a aceitar gente para a revanche.
     if (this.game.winnerId !== null) void this.unlock();
+  }
+
+  private isBot(playerId: string) {
+    return this.state.players.get(playerId)?.isBot ?? false;
+  }
+
+  /** Cada bot ocupa um lugar que deixa de estar aberto a pessoas. */
+  private updateSeats() {
+    const bots = [...this.state.players.values()].filter((player) => player.isBot).length;
+    this.maxClients = MAX_PLAYERS - bots;
+  }
+
+  /** Marca o que os bots farão a seguir. Cada ação na mesa desfaz o que estava marcado. */
+  private scheduleBots() {
+    for (const timer of this.botTimers) timer.clear();
+    this.botTimers = [];
+    const after = (ms: number, run: () => void) => {
+      this.botTimers.push(this.clock.setTimeout(run, ms * this.botPace));
+    };
+
+    const { turnId, unannouncedId } = this.state;
+    if (this.isBot(unannouncedId) && secureRandom() < BOT_ANNOUNCE_CHANCE) {
+      after(BOT_ANNOUNCE, () => this.act(null, { type: "announceLastCard", playerId: unannouncedId }));
+    }
+    if (this.isBot(turnId)) {
+      const thinking = BOT_THINKING.min + secureRandom() * (BOT_THINKING.max - BOT_THINKING.min);
+      after(unannouncedId ? BOT_LAST_CARD_WAIT : thinking, () => this.playBotTurn());
+    }
+  }
+
+  private playBotTurn() {
+    const game = this.game!;
+    const playerId = this.state.turnId;
+    const targetId = this.state.unannouncedId;
+    // Com 2 à mesa, quem pula o outro com a penúltima carta continua na vez: o alvo seria ele mesmo.
+    // Depois de acusar, a vez continua sendo do bot, e a jogada é marcada de novo.
+    if (targetId && targetId !== playerId && secureRandom() < BOT_ACCUSE_CHANCE) {
+      return this.act(null, { type: "accuse", playerId, targetId });
+    }
+
+    const next = game.players.at((game.turn + game.direction) % game.players.length)!;
+    const view = {
+      hand: game.players[game.turn]!.hand,
+      table: tableOf(game),
+      drawnCardId: game.drawnCardId,
+      nextCardCount: next.hand.length,
+    };
+    this.act(null, { playerId, ...chooseBotMove(view, secureRandom) });
   }
 
   private setConnected(client: Client, connected: boolean) {

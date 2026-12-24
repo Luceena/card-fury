@@ -269,6 +269,15 @@ form .primary {
   overflow-wrap: anywhere;
 }
 
+/* O botão continua com a altura de toque, sem deixar a linha do bot mais alta. */
+.player-list button {
+  margin: -0.6rem -1rem -0.6rem auto;
+}
+
+.add-bot {
+  justify-self: start;
+}
+
 .rules {
   display: grid;
   gap: 1rem;

@@ -1,6 +1,6 @@
 # Card_fury
 
-Jogo de cartas multiplayer para 2 a 6 amigos, no navegador, com regras customizáveis por sala.
+Jogo de cartas multiplayer para 2 a 6 amigos, no navegador, com regras customizáveis por sala. Quem controla a sala pode completar a mesa com bots.
 
 ## Rodar
 

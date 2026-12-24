@@ -125,3 +125,27 @@ test("quem recarrega ou perde a conexão volta para a mesma mão", async ({ brow
   await expect(beto.getByRole("button", { name: "Esperando mais um jogador" })).toBeVisible();
   link.close();
 });
+
+test("uma pessoa completa a sala com bots, e eles jogam sozinhos", async ({ browser }) => {
+  const ana = await enter(browser, PHONE, "Ana");
+  const add = ana.getByRole("button", { name: "Adicionar bot" });
+  const players = ana.locator(".player-list li");
+  for (let count = 2; count <= 6; count++) {
+    await add.click();
+    await expect(players).toHaveCount(count);
+  }
+  await expect(add).toBeHidden();
+  await ana.getByRole("button", { name: "Remover Bot Brasa" }).click();
+  await expect(players).toHaveCount(5);
+
+  await ana.getByRole("button", { name: "Começar partida" }).click();
+  await expect(ana.locator(".opponent")).toHaveCount(4);
+  // A vez dá a volta na mesa: chega à Ana, passa pelos bots e volta.
+  const mine = ana.locator('.status[data-mine="true"]');
+  await expect(mine).toBeVisible({ timeout: 20_000 });
+  await expect(async () => {
+    await takeTurn(ana).catch(() => {});
+    await expect(mine).toBeHidden({ timeout: 500 });
+  }).toPass();
+  await expect(mine).toBeVisible({ timeout: 20_000 });
+});
