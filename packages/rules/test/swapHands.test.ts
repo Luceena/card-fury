@@ -13,7 +13,7 @@ test("o 7 troca a mão com quem o jogador escolher", () => {
   expect(handOf(after, "a")).toEqual(hands[2]);
   expect(handOf(after, "b")).toEqual(hands[1]);
   expect(handOf(after, "c")).toEqual(["red 0", "red 1"]);
-  expect(after.swappedWithId).toBe("c");
+  expect(after.targetId).toBe("c");
 });
 
 test("o 0 passa cada mão a quem joga depois, no sentido do jogo", () => {

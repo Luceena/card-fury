@@ -10,7 +10,7 @@ export const Player = schema({
   connected: t.boolean().default(true),
   /** Vitórias desde que entrou na sala. */
   wins: t.uint8().default(0),
-  /** Quantas cartas tem na mão. */
+  /** Quantas cartas tem na mão, ou 0 durante a Neblina. */
   cardCount: t.uint8().default(0),
   /** Só o dono recebe. */
   hand: t.array("uint8").view(),
@@ -26,6 +26,11 @@ export const Rules = schema({
   handSize: t.uint8().default(CLASSIC_RULES.handSize),
   turnSeconds: t.uint8().default(CLASSIC_RULES.turnSeconds),
   lastCardPenalty: t.uint8().default(CLASSIC_RULES.lastCardPenalty),
+  fury: t.boolean().default(CLASSIC_RULES.fury),
+  mirror: t.boolean().default(CLASSIC_RULES.mirror),
+  steal: t.boolean().default(CLASSIC_RULES.steal),
+  duel: t.boolean().default(CLASSIC_RULES.duel),
+  fog: t.boolean().default(CLASSIC_RULES.fog),
 });
 export type Rules = SchemaType<typeof Rules>;
 
@@ -47,8 +52,14 @@ export const GameState = schema({
   color: t.string().default(""),
   pendingDraw: t.uint8().default(0),
   drawPileCount: t.uint8().default(0),
-  /** Com quem a mão acabou de ser trocada por um 7. */
-  swappedWithId: t.string().default(""),
+  /** Quem foi escolhido pela carta da mesa: troca do 7, Roubo ou Duelo. */
+  targetId: t.string().default(""),
+  /** Cartas reveladas no duelo da carta da mesa, ou -1. */
+  duelCardId: t.int16().default(-1),
+  duelTargetCardId: t.int16().default(-1),
+  /** Quem perdeu o duelo, ou vazio no empate. */
+  duelLoserId: t.string().default(""),
+  fog: t.boolean().default(false),
   /** Quem ficou com uma carta e ainda não avisou. */
   unannouncedId: t.string().default(""),
   winnerId: t.string().default(""),

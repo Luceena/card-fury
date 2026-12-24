@@ -44,8 +44,9 @@ async function takeTurn(page: Page) {
   if ((await playable.count()) > 0) {
     // Só a borda esquerda fica visível quando as cartas se sobrepõem.
     await playable.first().click({ position: { x: 12, y: 40 }, timeout: 1000 });
-    const picker = page.getByRole("dialog");
-    if (await picker.isVisible()) await picker.locator(".picker-options button").first().click();
+    // Escolhe cor ou pessoa e, no Roubo, também a carta que vai em troca.
+    const option = page.getByRole("dialog").locator(".picker-options button").first();
+    while (await option.isVisible()) await option.click({ timeout: 1000 });
   } else {
     await page.getByRole("button", { name: /^Comprar/ }).click();
   }
@@ -74,10 +75,19 @@ test("celular e computador jogam uma partida completa e pedem revanche", async (
   await ana.getByRole("group", { name: "Cartas iniciais" }).getByRole("radio", { name: "5" }).click();
   await ana.getByRole("group", { name: "Acumular +2 e +4" }).getByRole("radio", { name: "Sim" }).click();
   await ana.getByRole("group", { name: "Trocar as mãos com 7 e 0" }).getByRole("radio", { name: "Sim" }).click();
+  for (const name of ["Fúria", "Espelho", "Roubo", "Duelo", "Neblina"]) {
+    await ana.getByRole("switch", { name }).click();
+    await expect(ana.getByRole("switch", { name })).toBeChecked();
+  }
+  await expect(beto.locator(".specials small")).toHaveText(Array(5).fill("No jogo"));
   await expect(beto.locator(".rules-summary")).toContainText(/\+4Sim.*7 e 0Sim.*Cartas iniciais5/);
   await ana.getByRole("button", { name: "Começar partida" }).click();
   await expect(ana.locator(".hand li")).toHaveCount(5);
   await expect(beto.locator(".hand li")).toHaveCount(5);
+
+  await beto.getByRole("button", { name: "Cartas", exact: true }).click();
+  await expect(beto.getByRole("dialog")).toContainText("Devolva a compra inteira");
+  await beto.getByRole("button", { name: "Voltar ao jogo" }).click();
 
   await ana.getByRole("button", { name: "Reagir" }).click();
   await ana.getByRole("button", { name: "Fogo" }).click();

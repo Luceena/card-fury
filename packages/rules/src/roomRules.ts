@@ -1,3 +1,5 @@
+import { SPECIAL_KINDS } from "./cards.ts";
+
 /** Valores que cada opção da sala aceita. */
 export const ROOM_RULE_OPTIONS = {
   /** Permite responder a um +2 ou +4 com outro, somando a compra. */
@@ -11,6 +13,12 @@ export const ROOM_RULE_OPTIONS = {
   turnSeconds: [0, 15, 30, 60],
   /** Cartas compradas por quem esquece de avisar a última carta. 0 desliga o aviso. */
   lastCardPenalty: [0, 2, 4],
+  /** Cartas exclusivas que entram no baralho. */
+  fury: [false, true],
+  mirror: [false, true],
+  steal: [false, true],
+  duel: [false, true],
+  fog: [false, true],
 } as const;
 
 export type RoomRules = {
@@ -24,4 +32,11 @@ export const CLASSIC_RULES: RoomRules = {
   handSize: 7,
   turnSeconds: 30,
   lastCardPenalty: 2,
+  fury: false,
+  mirror: false,
+  steal: false,
+  duel: false,
+  fog: false,
 };
+
+export const specialsOf = (rules: RoomRules) => SPECIAL_KINDS.filter((kind) => rules[kind]);

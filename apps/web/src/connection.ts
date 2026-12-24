@@ -62,7 +62,11 @@ export interface RoomState {
   color: string;
   pendingDraw: number;
   drawPileCount: number;
-  swappedWithId: string;
+  targetId: string;
+  duelCardId: number;
+  duelTargetCardId: number;
+  duelLoserId: string;
+  fog: boolean;
   unannouncedId: string;
   winnerId: string;
 }

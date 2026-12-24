@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyAction, chooseBotMove, createGame, tableOf } from "../src/index.ts";
+import { applyAction, chooseBotMove, CLASSIC_RULES, createGame, tableOf } from "../src/index.ts";
 import type { Action, Game, RoomRules } from "../src/index.ts";
 import { act, play, seeded, table } from "./helpers.ts";
 
@@ -69,10 +69,24 @@ test("com a troca ligada, usa o 7 para ficar com a menor mão e o guarda quando 
   expect(botAction(losing)).toEqual(play(losing, "a", "red 1"));
 });
 
+test("solta a Fúria quando descarta muitas cartas", () => {
+  const hand = ["fury", "blue 1", "blue 2", "blue 3", "red 1"];
+  const game = table({ hands: [hand, calm], top: "red 9", rules: { fury: true } });
+  expect(botAction(game)).toEqual(play(game, "a", "fury", "blue"));
+});
+
+test("devolve com o Espelho o ataque que recebeu", () => {
+  const start = table({ hands: [["red draw2", "red 1"], ["mirror", "red 3", "red 4"]], top: "red 9", rules: { mirror: true } });
+  const game = act(start, play(start, "a", "red draw2"));
+  expect(botAction(game)).toEqual(play(game, "b", "mirror", "red"));
+});
+
 test("partidas só de bots terminam sem jogada recusada", () => {
   for (let seed = 0; seed < 300; seed++) {
     const random = seeded(seed);
     const rules: RoomRules = {
+      ...CLASSIC_RULES,
+      ...(seed % 3 > 0 && { fury: true, mirror: true, steal: true, duel: true, fog: true }),
       stacking: seed % 2 === 0,
       draw: seed % 3 === 0 ? "untilPlayable" : "one",
       swapHands: seed % 4 < 2,

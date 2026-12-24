@@ -1,9 +1,9 @@
-import { createDeck } from "@card-fury/rules";
+import { createDeck, SPECIAL_KINDS } from "@card-fury/rules";
 import { expect, test } from "vitest";
 import type { RoomState } from "../src/connection.ts";
 import { attackPower, tableEvents } from "../src/tableEvents.ts";
 
-const deck = createDeck();
+const deck = createDeck(SPECIAL_KINDS);
 const idOf = (kind: string) => deck.find((card) => card.kind === kind)!.id;
 
 function state(changes: Partial<RoomState>, counts = { me: 5, ana: 5 }): RoomState {
@@ -22,7 +22,11 @@ function state(changes: Partial<RoomState>, counts = { me: 5, ana: 5 }): RoomSta
     color: "red",
     pendingDraw: 0,
     drawPileCount: 50,
-    swappedWithId: "",
+    targetId: "",
+    duelCardId: -1,
+    duelTargetCardId: -1,
+    duelLoserId: "",
+    fog: false,
     unannouncedId: "",
     winnerId: "",
     ...changes,
@@ -52,7 +56,7 @@ test("com acúmulo, o efeito usa o total e repete quando alguém compra tudo", (
 test("a troca de mãos não é confundida com compra", () => {
   const seven = deck.find((card) => card.kind === "number" && card.value === 7)!.id;
   const rules = { swapHands: true };
-  const now = state({ rules, topCardId: seven, swappedWithId: "me", turnId: "me" }, { me: 2, ana: 6 });
+  const now = state({ rules, topCardId: seven, targetId: "me", turnId: "me" }, { me: 2, ana: 6 });
   expect(between(state({ rules }, { me: 6, ana: 3 }), now)).toEqual([
     { type: "handsSwapped", playerId: "ana", withId: "me" },
     { type: "myTurn" },
@@ -60,10 +64,26 @@ test("a troca de mãos não é confundida com compra", () => {
 });
 
 test("comprar da pilha e ser acusado são coisas diferentes", () => {
-  expect(between(state({}), state({}, { me: 5, ana: 6 }))).toEqual([{ type: "cardDrawn" }]);
-  expect(between(state({ unannouncedId: "ana" }, { me: 5, ana: 1 }), state({}, { me: 5, ana: 3 }))).toEqual([
+  expect(between(state({}), state({ drawPileCount: 49 }, { me: 5, ana: 6 }))).toEqual([{ type: "cardDrawn" }]);
+  expect(between(state({ unannouncedId: "ana" }, { me: 5, ana: 1 }), state({ drawPileCount: 48 }, { me: 5, ana: 3 }))).toEqual([
     { type: "caught" },
   ]);
+});
+
+test("o Espelho que devolve a compra atinge quem atacou", () => {
+  const attacked = state({ topCardId: idOf("draw2"), pendingDraw: 2, turnId: "me" });
+  const mirrored = state({ topCardId: idOf("mirror"), pendingDraw: 2, turnId: "ana" });
+  expect(between(attacked, mirrored)).toEqual([{ type: "drawAttack", total: 2, victimId: "ana", taken: false }]);
+  const calm = state({ topCardId: idOf("mirror"), turnId: "ana" });
+  expect(between(state({ turnId: "me" }), calm)).toEqual([{ type: "cardPlayed" }]);
+});
+
+test("a Neblina que esconde e devolve as contagens não parece uma compra", () => {
+  const fog = state({ topCardId: idOf("fog"), fog: true }, { me: 0, ana: 0 });
+  expect(between(state({ turnId: "ana" }), fog)).toEqual([
+    { type: "special", kind: "fog", playerId: "ana", targetId: "" },
+  ]);
+  expect(between(fog, state({ topCardId: idOf("fog") }))).toEqual([]);
 });
 
 test("o relógio andando não é um acontecimento", () => {

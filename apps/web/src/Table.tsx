@@ -2,13 +2,14 @@ import { canPlay, cardById, COLORS, needsTarget, type Card, type Color, type Roo
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CardBack, CardFace, ColorShape } from "./CardFace.tsx";
 import type { GameRoom, RoomState } from "./connection.ts";
-import { movedHands } from "./tableEvents.ts";
 import { cardName, cardsText, COLOR_NAMES } from "./labels.ts";
 import { ReactionBubble, ReactionPicker, useReactions, type ReactionsById } from "./Reactions.tsx";
 import { setMuted, useMuted } from "./sound.ts";
+import { SpecialsHelp } from "./Specials.tsx";
+import { movedHands } from "./tableEvents.ts";
 import { useRequest } from "./useRequest.ts";
 
-const KIND_ORDER = ["number", "skip", "reverse", "draw2", "wild", "wild4"];
+const KIND_ORDER = ["number", "skip", "reverse", "draw2", "steal", "duel", "fog", "wild", "wild4", "fury", "mirror"];
 const colorOrder = (card: Card) => ("color" in card ? COLORS.indexOf(card.color) : COLORS.length);
 
 function sortHand(ids: readonly number[]): Card[] {
@@ -21,13 +22,16 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
   const { attempt, refusal, refuse } = useRequest();
   const reactions = useReactions(room);
   const [choosing, setChoosing] = useState<Card | null>(null);
+  /** De quem roubar, enquanto falta escolher a carta que vai em troca. */
+  const [victimId, setVictimId] = useState("");
+  const rules = state.rules as RoomRules;
 
   const me = state.players[room.sessionId]!;
   const top = cardById(state.topCardId)!;
   const color = state.color as Color;
   const myTurn = state.turnId === room.sessionId;
   const drawnId = me.drawnCardId ?? -1;
-  const table = { top, color, pendingDraw: state.pendingDraw };
+  const table = { top, color, pendingDraw: state.pendingDraw, stacking: rules.stacking };
   const hand = sortHand(me.hand ?? []);
   const isPlayable = (card: Card) => myTurn && canPlay(card, table) && (drawnId < 0 || card.id === drawnId);
 
@@ -36,13 +40,28 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
 
   function tapCard(card: Card) {
     if (!myTurn) return refuse("Espere a sua vez.");
-    if (isPlayable(card) && (!("color" in card) || (needsTarget(card, state.rules as RoomRules) && hand.length > 1))) return setChoosing(card);
+    if (isPlayable(card) && (!("color" in card) || (needsTarget(card, rules) && hand.length > 1))) {
+      setVictimId("");
+      return setChoosing(card);
+    }
     void attempt(room.request("play", { cardId: card.id }));
   }
 
-  function finishChoice(choice: { color: Color } | { targetId: string }) {
+  function finishChoice(choice: { color: Color } | { targetId: string; giftId?: number }) {
     if (choosing) void attempt(room.request("play", { cardId: choosing.id, ...choice }));
     setChoosing(null);
+  }
+
+  function chooseTarget(targetId: string) {
+    if (choosing?.kind === "steal") setVictimId(targetId);
+    else finishChoice({ targetId });
+  }
+
+  function choiceTitle(card: Card) {
+    if (!("color" in card)) return card.kind === "fury" ? "Descartar qual cor?" : "Escolha a cor";
+    if (victimId) return `Dar qual carta a ${state.players[victimId]?.nickname}?`;
+    if (card.kind === "steal") return "Roubar de quem?";
+    return card.kind === "duel" ? "Duelar com quem?" : "Trocar de mão com quem?";
   }
 
   // Os adversários aparecem a partir de quem joga depois de mim na ordem da mesa.
@@ -57,7 +76,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
           <Opponent
             key={id}
             nickname={state.players[id]!.nickname}
-            cardCount={state.players[id]!.cardCount}
+            cardCount={state.fog ? null : state.players[id]!.cardCount}
             connected={state.players[id]!.connected}
             hasTurn={state.turnId === id}
             reaction={reactions[id]}
@@ -91,6 +110,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
         </div>
         <LeaveButton onLeave={() => room.leave()} />
         <SoundButton />
+        <SpecialsHelp rules={rules} />
         <ReactionPicker onReact={(emoji) => attempt(room.request("react", { emoji }))} />
         <Direction clockwise={state.direction === 1} />
       </section>
@@ -100,7 +120,7 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
         <p className="status" role="status" data-mine={myTurn}>
           {statusText()}
         </p>
-        <TurnClock seconds={state.secondsLeft} limit={(state.rules as RoomRules).turnSeconds || 60} />
+        <TurnClock seconds={state.secondsLeft} limit={rules.turnSeconds || 60} />
         <p className="refusal" role="alert">
           {refusal}
         </p>
@@ -132,18 +152,32 @@ export function Table({ room, state }: { room: GameRoom; state: RoomState }) {
       </section>
 
       {chosenIsPlayable && (
-        <Picker title={"color" in choosing ? "Trocar de mão com quem?" : "Escolha a cor"} onCancel={() => setChoosing(null)}>
-          {"color" in choosing
+        <Picker title={choiceTitle(choosing)} onCancel={() => setChoosing(null)}>
+          {victimId
+            ? hand
+                .filter((card) => card !== choosing && card.id !== choosing.id)
+                .map((card) => (
+                  <button
+                    key={card.id}
+                    className="gift"
+                    aria-label={cardName(card)}
+                    onClick={() => finishChoice({ targetId: victimId, giftId: card.id })}
+                  >
+                    <CardFace card={card} />
+                  </button>
+                ))
+            : "color" in choosing
             ? opponents.map((id) => (
-                <button key={id} onClick={() => finishChoice({ targetId: id })}>
+                <button key={id} onClick={() => chooseTarget(id)}>
                   {state.players[id]!.nickname}
-                  <small>{cardsText(state.players[id]!.cardCount)}</small>
+                  {!state.fog && <small>{cardsText(state.players[id]!.cardCount)}</small>}
                 </button>
               ))
             : COLORS.map((next) => (
                 <button key={next} data-color={next} onClick={() => finishChoice({ color: next })}>
                   <ColorShape color={next} size={32} />
                   {COLOR_NAMES[next]}
+                  {choosing.kind === "fury" && <small>{cardsText(hand.filter((c) => "color" in c && c.color === next).length)}</small>}
                 </button>
               ))}
         </Picker>
@@ -195,7 +229,7 @@ function TurnClock({ seconds, limit }: { seconds: number; limit: number }) {
   );
 }
 
-function Opponent(props: { nickname: string; cardCount: number; connected: boolean; hasTurn: boolean; reaction?: ReactionsById[string]; swappedHands: boolean; onAccuse?: () => void }) {
+function Opponent(props: { nickname: string; cardCount: number | null; connected: boolean; hasTurn: boolean; reaction?: ReactionsById[string]; swappedHands: boolean; onAccuse?: () => void }) {
   const { nickname, cardCount, connected, hasTurn, reaction, swappedHands, onAccuse } = props;
   const gained = useGain(cardCount, swappedHands);
   return (
@@ -203,7 +237,7 @@ function Opponent(props: { nickname: string; cardCount: number; connected: boole
       <ReactionBubble reaction={reaction} />
       <span className="name">{nickname}</span>
       <span className="count">
-        <strong>{cardCount}</strong> {cardCount === 1 ? "carta" : "cartas"}
+        <strong>{cardCount ?? "?"}</strong> {cardCount === 1 ? "carta" : "cartas"}
         {!connected && <em>sem conexão</em>}
         {gained && (
           <span key={gained.key} className="gain" aria-hidden="true">
@@ -221,11 +255,12 @@ function Opponent(props: { nickname: string; cardCount: number; connected: boole
 }
 
 /** Quantas cartas a pessoa acabou de comprar. Receber a mão de outra não é comprar. */
-function useGain(count: number, swappedHands: boolean) {
+function useGain(count: number | null, swappedHands: boolean) {
   const previous = useRef(count);
   const [gain, setGain] = useState<{ key: number; amount: number } | null>(null);
   useEffect(() => {
-    const amount = count - previous.current;
+    // Na Neblina a contagem some, e a volta dela não é uma compra.
+    const amount = count === null || previous.current === null ? 0 : count - previous.current;
     previous.current = count;
     if (amount > 0 && !swappedHands) setGain((last) => ({ key: (last?.key ?? 0) + 1, amount }));
     // Só importa se houve troca no momento em que a contagem muda.

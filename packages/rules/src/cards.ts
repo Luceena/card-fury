@@ -8,18 +8,23 @@ export interface NumberCard {
   readonly value: number;
 }
 
+/** Cartas exclusivas do Card_fury. Cada sala escolhe quais entram no baralho. */
+export const SPECIAL_KINDS = ["fury", "mirror", "steal", "duel", "fog"] as const;
+export type SpecialKind = (typeof SPECIAL_KINDS)[number];
+
 /**
- * `id` é único no baralho: distingue duas cartas iguais. Vai de 1 a 108 e nunca é 0, porque o
+ * `id` é único no baralho: distingue duas cartas iguais. Começa em 1 e nunca é 0, porque o
  * @colyseus/schema 5.0.53 perde o valor 0 de uma lista quando uma remoção o desloca.
  */
 export type Card =
   | NumberCard
-  | { readonly id: number; readonly kind: "skip" | "reverse" | "draw2"; readonly color: Color }
-  | { readonly id: number; readonly kind: "wild" | "wild4" };
+  | { readonly id: number; readonly kind: "skip" | "reverse" | "draw2" | "steal" | "duel" | "fog"; readonly color: Color }
+  | { readonly id: number; readonly kind: "wild" | "wild4" | "fury" | "mirror" };
 
+/** Tamanho do baralho sem cartas exclusivas. */
 export const DECK_SIZE = 108;
 
-export function createDeck(): Card[] {
+function createFullDeck(): Card[] {
   const deck: Card[] = [];
   for (const color of COLORS) {
     deck.push({ id: deck.length + 1, kind: "number", color, value: 0 });
@@ -36,10 +41,22 @@ export function createDeck(): Card[] {
     deck.push({ id: deck.length + 1, kind: "wild" });
     deck.push({ id: deck.length + 1, kind: "wild4" });
   }
+  for (const kind of SPECIAL_KINDS) {
+    for (const color of COLORS) {
+      const id = deck.length + 1;
+      deck.push(kind === "fury" || kind === "mirror" ? { id, kind } : { id, kind, color });
+    }
+  }
   return deck;
 }
 
-const DECK = createDeck();
+const DECK = createFullDeck();
+
+export const isSpecial = (card: Card) => (SPECIAL_KINDS as readonly string[]).includes(card.kind);
+
+/** O baralho clássico mais 4 cartas de cada tipo exclusivo pedido. */
+export const createDeck = (specials: readonly SpecialKind[] = []): Card[] =>
+  DECK.filter((card) => !isSpecial(card) || (specials as readonly string[]).includes(card.kind));
 
 /** Os ids são fixos, então servidor e tela concordam sobre qual carta é cada um. */
 export const cardById = (id: number): Card | undefined => DECK[id - 1];

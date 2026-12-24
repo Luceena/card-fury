@@ -1,13 +1,14 @@
 import { CLASSIC_RULES, ROOM_RULE_OPTIONS, type RoomRules } from "@card-fury/rules";
 import { RULE_LABELS } from "./labels.ts";
 
-const KEYS = Object.keys(ROOM_RULE_OPTIONS) as (keyof RoomRules)[];
+// As cartas exclusivas têm um menu próprio.
+const KEYS = Object.keys(RULE_LABELS) as (keyof typeof RULE_LABELS)[];
 
-const valueText = (key: keyof RoomRules, value: unknown) =>
+const valueText = (key: keyof typeof RULE_LABELS, value: unknown) =>
   (RULE_LABELS[key].value as (value: unknown) => string)(value);
 
 export function RulesEditor({ rules, onChange }: { rules: RoomRules; onChange: (changes: Partial<RoomRules>) => void }) {
-  const isClassic = KEYS.every((key) => rules[key] === CLASSIC_RULES[key]);
+  const isClassic = (Object.keys(CLASSIC_RULES) as (keyof RoomRules)[]).every((key) => rules[key] === CLASSIC_RULES[key]);
   return (
     <div className="rules">
       {KEYS.map((key) => (

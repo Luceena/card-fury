@@ -98,6 +98,32 @@ export const swapSound: Sound = (audio, out) => {
   noise(audio, out, { at: 0.24, from: 6000, to: 700, seconds: 0.35, volume: 0.7 });
 };
 
+/** Três rasgos seguidos. */
+export const furySound: Sound = (audio, out) => {
+  for (const at of [0, 0.11, 0.22]) {
+    noise(audio, out, { at, from: 9000, to: 500, seconds: 0.3, volume: 0.6 });
+    tone(audio, out, { at, from: 320, to: 60, seconds: 0.3, volume: 0.2, wave: "sawtooth" });
+  }
+  tone(audio, out, { at: 0.24, from: 110, to: 38, seconds: 0.8, volume: 0.6 });
+};
+
+export const stealSound: Sound = (audio, out) => {
+  [494, 466, 440].forEach((from, i) => tone(audio, out, { at: i * 0.1, from, seconds: 0.09, volume: 0.25, wave: "triangle" }));
+  noise(audio, out, { at: 0.32, from: 1500, to: 7000, seconds: 0.2, volume: 0.6 });
+};
+
+/** Tambor, tambor, espadas. */
+export const duelSound: Sound = (audio, out) => {
+  for (const at of [0, 0.3]) tone(audio, out, { at, from: 130, to: 55, seconds: 0.25, volume: 0.6 });
+  for (const from of [1870, 2490, 3310]) tone(audio, out, { at: 0.6, from, seconds: 0.7, volume: 0.1, wave: "triangle" });
+  noise(audio, out, { at: 0.6, from: 9000, to: 3000, seconds: 0.12, volume: 0.6 });
+};
+
+export const fogSound: Sound = (audio, out) => {
+  noise(audio, out, { from: 250, to: 900, seconds: 1.4, volume: 0.6 });
+  tone(audio, out, { from: 98, to: 92, seconds: 1.6, volume: 0.3 });
+};
+
 export const drawSound: Sound = (audio, out) => noise(audio, out, { from: 4000, to: 1200, seconds: 0.18, volume: 0.7 });
 
 export const turnSound: Sound = (audio, out) => {

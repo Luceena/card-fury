@@ -1,4 +1,4 @@
-import type { Card, Color, Refusal, RoomRules } from "@card-fury/rules";
+import type { Card, Color, Refusal, RoomRules, SpecialKind } from "@card-fury/rules";
 
 export const COLOR_NAMES: Record<Color, string> = {
   red: "vermelho",
@@ -13,7 +13,23 @@ const KIND_NAMES = {
   draw2: "Mais 2",
   wild: "Curinga",
   wild4: "Curinga mais 4",
+  fury: "Fúria",
+  mirror: "Espelho",
+  steal: "Roubo",
+  duel: "Duelo",
+  fog: "Neblina",
 };
+
+/** O que cada carta exclusiva faz, para o menu da sala e a ajuda na mesa. */
+export const SPECIAL_TEXTS: Record<SpecialKind, string> = {
+  fury: "Escolha uma cor e descarte de uma vez todas as suas cartas dessa cor.",
+  mirror: "Recebeu um +2 ou +4? Devolva a compra inteira para quem jogou. Fora disso, funciona como um curinga.",
+  steal: "Pegue uma carta às cegas da mão de alguém e dê em troca uma sua, à sua escolha.",
+  duel: "Você e um adversário revelam uma carta do baralho. Quem tirar a menor compra 3. Cartas sem número valem 10, e no empate ninguém compra.",
+  fog: "Por uma rodada, ninguém vê quantas cartas os outros têm, e a última carta não precisa de aviso.",
+};
+
+export const specialName = (kind: SpecialKind) => KIND_NAMES[kind];
 
 export function cardName(card: Card): string {
   const name = card.kind === "number" ? String(card.value) : KIND_NAMES[card.kind];
@@ -21,7 +37,7 @@ export function cardName(card: Card): string {
 }
 
 /** Título de cada opção da sala e o texto de cada valor. */
-export const RULE_LABELS: { [K in keyof RoomRules]: { title: string; value: (v: RoomRules[K]) => string } } = {
+export const RULE_LABELS: { [K in Exclude<keyof RoomRules, SpecialKind>]: { title: string; value: (v: RoomRules[K]) => string } } = {
   stacking: { title: "Acumular +2 e +4", value: (on) => (on ? "Sim" : "Não") },
   draw: { title: "Comprar", value: (v) => (v === "one" ? "Uma carta" : "Até poder jogar") },
   swapHands: { title: "Trocar as mãos com 7 e 0", value: (on) => (on ? "Sim" : "Não") },
@@ -41,10 +57,11 @@ const REFUSALS: Record<Refusal | RoomRefusal, string> = {
   notYourTurn: "Espere a sua vez.",
   cardNotInHand: "Essa carta não está na sua mão.",
   cardDoesNotMatch: "Essa carta não combina com a cor nem com o símbolo da mesa.",
-  mustAnswerDraw: "Responda com +2 ou +4, ou compre as cartas acumuladas.",
+  mustAnswerDraw: "Essa carta não responde ao ataque. Escolha outra ou compre.",
   onlyDrawnCard: "Agora só dá para jogar a carta que você comprou.",
   colorRequired: "Escolha uma cor.",
   targetRequired: "Escolha com quem trocar de mão.",
+  giftRequired: "Escolha qual carta dar em troca.",
   alreadyDrew: "Você já comprou nesta vez.",
   mustDrawFirst: "Compre uma carta antes de passar.",
   nothingToAnnounce: "Tarde demais para avisar.",

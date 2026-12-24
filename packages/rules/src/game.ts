@@ -1,6 +1,6 @@
 import { createDeck, shuffle, type Card, type Color, type NumberCard, type Random } from "./cards.ts";
 import { MAX_PLAYERS, MIN_PLAYERS } from "./limits.ts";
-import type { RoomRules } from "./roomRules.ts";
+import { specialsOf, type RoomRules } from "./roomRules.ts";
 
 export interface PlayerHand {
   readonly id: string;
@@ -20,19 +20,25 @@ export interface Game {
   discardPile: Card[];
   /** Cor que vale agora. Difere da carta do topo quando ela é um curinga. */
   color: Color;
-  /** Compra acumulada que espera resposta. Só passa de 0 com `stacking` ligado. */
+  /** Compra que espera resposta. Só passa de 0 com `stacking` ou `mirror` ligado. */
   pendingDraw: number;
+  /** Quem jogou a última carta de compra. O Espelho devolve a compra para essa pessoa. */
+  attackerId: string | null;
   /** Carta recém-comprada que ainda pode ser jogada nesta vez. */
   drawnCardId: number | null;
-  /** Com quem a mão acabou de ser trocada por um 7, até a próxima jogada. */
-  swappedWithId: string | null;
+  /** Quem foi escolhido pela carta da mesa: troca do 7, Roubo ou Duelo. */
+  targetId: string | null;
+  /** O duelo da carta da mesa. `loserId` é nulo no empate. */
+  duel: { challengerCard: Card; targetCard: Card; loserId: string | null } | null;
+  /** Vezes que faltam para a Neblina passar. */
+  fogTurns: number;
   /** Quem ficou com uma carta, até o próximo jogador agir. */
   lastCard: { playerId: string; announced: boolean } | null;
   winnerId: string | null;
 }
 
 export type Action =
-  | { type: "play"; playerId: string; cardId: number; color?: Color; targetId?: string }
+  | { type: "play"; playerId: string; cardId: number; color?: Color; targetId?: string; giftId?: number }
   | { type: "draw"; playerId: string }
   | { type: "pass"; playerId: string }
   | { type: "announceLastCard"; playerId: string }
@@ -52,6 +58,7 @@ export type Refusal =
   | "onlyDrawnCard"
   | "colorRequired"
   | "targetRequired"
+  | "giftRequired"
   | "alreadyDrew"
   | "mustDrawFirst"
   | "nothingToAnnounce"
@@ -65,7 +72,7 @@ export function createGame(playerIds: readonly string[], rules: RoomRules, rando
   }
   if (new Set(playerIds).size !== playerIds.length) throw new Error("Jogador repetido");
 
-  const drawPile = shuffle(createDeck(), random);
+  const drawPile = shuffle(createDeck(specialsOf(rules)), random);
   const players = playerIds.map((id) => ({ id, hand: drawPile.splice(-rules.handSize) }));
 
   // A primeira carta da mesa é sempre um número.
@@ -81,8 +88,11 @@ export function createGame(playerIds: readonly string[], rules: RoomRules, rando
     discardPile: [first],
     color: first.color,
     pendingDraw: 0,
+    attackerId: null,
     drawnCardId: null,
-    swappedWithId: null,
+    targetId: null,
+    duel: null,
+    fogTurns: 0,
     lastCard: null,
     winnerId: null,
   };
@@ -93,18 +103,22 @@ export interface Table {
   readonly top: Card;
   readonly color: Color;
   readonly pendingDraw: number;
+  readonly stacking: boolean;
 }
 
 export function tableOf(game: Game): Table {
-  return { top: game.discardPile.at(-1)!, color: game.color, pendingDraw: game.pendingDraw };
+  const { color, pendingDraw, rules } = game;
+  return { top: game.discardPile.at(-1)!, color, pendingDraw, stacking: rules.stacking };
 }
 
-/** Diz se jogar esta carta exige escolher com quem trocar de mão. */
+/** Diz se jogar esta carta exige escolher um adversário. */
 export const needsTarget = (card: Card, rules: RoomRules) =>
-  rules.swapHands && card.kind === "number" && card.value === 7;
+  card.kind === "steal" || card.kind === "duel" || (rules.swapHands && card.kind === "number" && card.value === 7);
 
-export function canPlay(card: Card, { top, color, pendingDraw }: Table): boolean {
+export function canPlay(card: Card, { top, color, pendingDraw, stacking }: Table): boolean {
   if (pendingDraw > 0) {
+    if (card.kind === "mirror") return true;
+    if (!stacking) return false;
     return card.kind === "wild4" || (card.kind === "draw2" && top.kind === "draw2");
   }
   if (!("color" in card)) return true;
@@ -160,7 +174,7 @@ function run(game: Game, action: Action, random: Random): Refusal | undefined {
 function play(
   game: Game,
   player: PlayerHand,
-  { cardId, color, targetId }: Extract<Action, { type: "play" }>,
+  { cardId, color, targetId, giftId }: Extract<Action, { type: "play" }>,
   random: Random,
 ): Refusal | undefined {
   const index = player.hand.findIndex(({ id }) => id === cardId);
@@ -172,17 +186,22 @@ function play(
   const nextColor = "color" in card ? card.color : color;
   if (!nextColor) return "colorRequired";
 
-  // Quem bate com um 7 vence sem trocar, então não precisa escolher ninguém.
-  const swaps = needsTarget(card, game.rules) && player.hand.length > 1;
-  const target = game.players.find(({ id }) => id === targetId && id !== player.id);
-  if (swaps && !target) return "targetRequired";
+  // Quem joga a última carta vence antes do efeito dela, então não precisa escolher ninguém.
+  const chosen = game.players.find(({ id }) => id === targetId && id !== player.id);
+  const target = needsTarget(card, game.rules) && player.hand.length > 1 ? chosen : undefined;
+  if (needsTarget(card, game.rules) && player.hand.length > 1 && !target) return "targetRequired";
+  const gift = player.hand.find(({ id }) => id === giftId && id !== cardId);
+  if (card.kind === "steal" && target && !gift) return "giftRequired";
 
   player.hand.splice(index, 1);
+  if (card.kind === "fury") discardColor(game, player, nextColor);
   game.discardPile.push(card);
-  game.swappedWithId = null;
+  game.targetId = target?.id ?? null;
+  game.duel = null;
   game.color = nextColor;
 
   if (player.hand.length === 0) {
+    game.fogTurns = 0;
     game.lastCard = null;
     game.drawnCardId = null;
     game.pendingDraw = 0;
@@ -190,9 +209,12 @@ function play(
     return;
   }
 
-  if (swaps && target) {
+  if (target && card.kind === "steal") {
+    stealCard(player, target, gift!, random);
+  } else if (target && card.kind === "duel") {
+    fightDuel(game, player, target, random);
+  } else if (target) {
     [player.hand, target.hand] = [target.hand, player.hand];
-    game.swappedWithId = target.id;
   } else if (game.rules.swapHands && card.kind === "number" && card.value === 0) {
     rotateHands(game);
   }
@@ -204,13 +226,57 @@ function play(
     advance(game);
   } else if (card.kind === "draw2" || card.kind === "wild4") {
     game.pendingDraw += card.kind === "draw2" ? 2 : 4;
-    if (!game.rules.stacking) takePending(game, random);
+    game.attackerId = player.id;
+    // Com o Espelho no baralho, quem é atingido sempre pode responder: comprar na hora
+    // revelaria que a pessoa não tem um.
+    if (!game.rules.stacking && !game.rules.mirror) takePending(game, random);
+  } else if (card.kind === "mirror" && game.pendingDraw > 0) {
+    // Se quem atacou já saiu da mesa, a compra segue para o próximo.
+    const attacker = game.players.findIndex(({ id }) => id === game.attackerId);
+    if (attacker >= 0) game.turn = attacker;
+    game.attackerId = player.id;
+  } else if (card.kind === "fog") {
+    game.fogTurns = game.players.length;
   }
 
   // Depois de uma troca, só quem jogou precisa avisar. Os outros não tiveram escolha.
-  if (player.hand.length === 1 && game.rules.lastCardPenalty > 0) {
+  // Na Neblina ninguém avisa, porque isso revelaria o tamanho da mão.
+  if (player.hand.length === 1 && game.rules.lastCardPenalty > 0 && game.fogTurns === 0) {
     game.lastCard = { playerId: player.id, announced: false };
   }
+}
+
+/** Põe as cartas da cor no descarte. A Fúria entra depois, por cima delas. */
+function discardColor(game: Game, player: PlayerHand, color: Color) {
+  const matches = (card: Card) => "color" in card && card.color === color;
+  game.discardPile.push(...player.hand.filter(matches));
+  player.hand = player.hand.filter((card) => !matches(card));
+}
+
+/** Troca `gift` por uma carta sorteada da mão de `target`. */
+function stealCard(player: PlayerHand, target: PlayerHand, gift: Card, random: Random) {
+  const [stolen] = target.hand.splice(Math.floor(random() * target.hand.length), 1);
+  player.hand.splice(player.hand.indexOf(gift), 1, stolen!);
+  target.hand.push(gift);
+}
+
+export const DUEL_PENALTY = 3;
+
+const duelValue = (card: Card) => (card.kind === "number" ? card.value : 10);
+
+function fightDuel(game: Game, challenger: PlayerHand, target: PlayerHand, random: Random) {
+  const flipped: PlayerHand = { id: "", hand: [] };
+  give(game, flipped, 2, random);
+  // As cartas reveladas vão para baixo da carta da mesa.
+  game.discardPile.splice(-1, 0, ...flipped.hand);
+  const [challengerCard, targetCard] = flipped.hand;
+  // Sem 2 cartas fora das mãos, não há duelo.
+  if (!challengerCard || !targetCard) return;
+
+  const difference = duelValue(challengerCard) - duelValue(targetCard);
+  const loser = difference === 0 ? null : difference < 0 ? challenger : target;
+  if (loser) give(game, loser, DUEL_PENALTY, random);
+  game.duel = { challengerCard, targetCard, loserId: loser?.id ?? null };
 }
 
 function draw(game: Game, player: PlayerHand, random: Random): Refusal | undefined {
@@ -263,10 +329,12 @@ function leave(game: Game, player: PlayerHand, random: Random): undefined {
   // Quem vem depois do que saiu ocupa a posição dele, exceto no sentido inverso.
   if (index < game.turn || (wasTheirTurn && game.direction === -1)) game.turn--;
   game.turn = wrap(game.turn, game.players.length);
+  game.fogTurns = Math.min(game.fogTurns, game.players.length);
   // Uma compra acumulada continua na mesa e passa ao próximo.
   if (wasTheirTurn) game.drawnCardId = null;
 
   if (game.players.length === 1) {
+    game.fogTurns = 0;
     game.pendingDraw = 0;
     game.drawnCardId = null;
     game.lastCard = null;
@@ -287,6 +355,7 @@ const wrap = (index: number, length: number) => (index + length) % length;
 const current = (game: Game) => game.players[game.turn]!;
 
 function advance(game: Game) {
+  if (game.fogTurns > 0) game.fogTurns--;
   game.turn = wrap(game.turn + game.direction, game.players.length);
 }
 

@@ -34,8 +34,18 @@ const RulesMessage = z.object({
   handSize: z.literal(ROOM_RULE_OPTIONS.handSize),
   turnSeconds: z.literal(ROOM_RULE_OPTIONS.turnSeconds),
   lastCardPenalty: z.literal(ROOM_RULE_OPTIONS.lastCardPenalty),
+  fury: z.boolean(),
+  mirror: z.boolean(),
+  steal: z.boolean(),
+  duel: z.boolean(),
+  fog: z.boolean(),
 }).partial();
-const PlayMessage = z.object({ cardId: z.int(), color: z.enum(COLORS).optional(), targetId: z.string().optional() });
+const PlayMessage = z.object({
+  cardId: z.int(),
+  color: z.enum(COLORS).optional(),
+  targetId: z.string().optional(),
+  giftId: z.int().optional(),
+});
 const AccuseMessage = z.object({ targetId: z.string() });
 const ReactMessage = z.object({ emoji: z.enum(REACTIONS) });
 const RemoveBotMessage = z.object({ botId: z.string() });
@@ -56,6 +66,8 @@ const BOT_THINKING = { min: 1200, max: 2200 };
 const BOT_ANNOUNCE = 2000;
 /** Espera maior enquanto alguém ainda pode avisar ou ser acusado. */
 const BOT_LAST_CARD_WAIT = 3500;
+/** Tempo para todos verem as cartas de um duelo. */
+const BOT_DUEL_WAIT = 4000;
 const BOT_ANNOUNCE_CHANCE = 0.8;
 const BOT_ACCUSE_CHANCE = 0.5;
 
@@ -236,7 +248,8 @@ export class GameRoom extends Room<{ state: GameState }> {
     }
     if (this.isBot(turnId)) {
       const thinking = BOT_THINKING.min + secureRandom() * (BOT_THINKING.max - BOT_THINKING.min);
-      after(unannouncedId ? BOT_LAST_CARD_WAIT : thinking, () => this.playBotTurn());
+      const wait = this.game?.duel ? BOT_DUEL_WAIT : unannouncedId ? BOT_LAST_CARD_WAIT : thinking;
+      after(wait, () => this.playBotTurn());
     }
   }
 
@@ -252,7 +265,7 @@ export class GameRoom extends Room<{ state: GameState }> {
 
     const opponents = game.players.slice(1).map((_, i) => {
       const { id, hand } = game.players.at((game.turn + (i + 1) * game.direction) % game.players.length)!;
-      return { id, cardCount: hand.length };
+      return { id, cardCount: game.fogTurns > 0 ? null : hand.length };
     });
     const view = {
       hand: game.players[game.turn]!.hand,

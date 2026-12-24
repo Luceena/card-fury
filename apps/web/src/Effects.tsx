@@ -1,13 +1,20 @@
+import { cardById, DUEL_PENALTY, type Color } from "@card-fury/rules";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { RoomState } from "./connection.ts";
+import { CardFace } from "./CardFace.tsx";
+import { cardsText, COLOR_NAMES } from "./labels.ts";
 import {
   attackSound,
   cardSound,
   caughtSound,
   drawSound,
+  duelSound,
+  fogSound,
+  furySound,
   lastCardSound,
   loseSound,
   playSound,
+  stealSound,
   swapSound,
   turnSound,
   vibrate,
@@ -21,7 +28,8 @@ type Attack = Extract<TableEvent, { type: "drawAttack" }> & { key: number; color
 export function Effects({ state, myId, children }: { state: RoomState; myId: string; children: ReactNode }) {
   const previous = useRef<RoomState>(undefined);
   const stage = useRef<HTMLDivElement>(null);
-  const [swap, setSwap] = useState("");
+  const [notice, setNotice] = useState("");
+  const [special, setSpecial] = useState<{ kind: "fury" | "duel"; key: number; state: RoomState; before: RoomState } | null>(null);
   const attackCount = useRef(0);
   const [attack, setAttack] = useState<Attack | null>(null);
 
@@ -32,7 +40,16 @@ export function Effects({ state, myId, children }: { state: RoomState; myId: str
     const events = tableEvents(before, state, myId);
     for (const event of events) {
       react(event);
-      if (event.type === "handsSwapped") setSwap(swapText(event, state, myId));
+      if (event.type === "handsSwapped") setNotice(swapText(event, state, myId));
+      if (event.type === "special") {
+        setNotice(specialText(event, state, myId));
+        const duelled = event.kind === "duel" && state.duelCardId > 0;
+        if (duelled || event.kind === "fury") {
+          setSpecial({ kind: event.kind as "fury" | "duel", key: ++attackCount.current, state, before: before! });
+        }
+        if (event.kind === "fury") shake(stage.current!, 0.6);
+        if (event.targetId === myId) vibrate(200);
+      }
       if (event.type !== "drawAttack") continue;
       const text = attackText(event, state, myId);
       setAttack({ ...event, key: ++attackCount.current, color: state.color, text });
@@ -45,18 +62,32 @@ export function Effects({ state, myId, children }: { state: RoomState; myId: str
   }, [state, myId]);
 
   useEffect(() => {
-    if (!swap) return;
-    const timer = setTimeout(() => setSwap(""), 2200);
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 2600);
     return () => clearTimeout(timer);
-  }, [swap]);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!special) return;
+    const timer = setTimeout(() => setSpecial(null), special.kind === "duel" ? 3400 : 1300);
+    return () => clearTimeout(timer);
+  }, [special]);
 
   return (
     <>
       <div ref={stage}>{children}</div>
       {attack && state.phase === "playing" && <Impact key={attack.key} attack={attack} onEnd={() => setAttack(null)} />}
-      {swap && state.phase === "playing" && (
-        <p className="swap-notice" role="status">
-          {swap}
+      {special?.kind === "duel" && state.phase === "playing" && <Duel key={special.key} state={special.state} before={special.before} myId={myId} />}
+      {special?.kind === "fury" && state.phase === "playing" && (
+        <svg key={special.key} className="claws" data-color={special.state.color} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M12 -5 26 -5 20 40 6 105 1 105 10 45Z" />
+          <path d="M44 -5 60 -5 54 48 38 105 31 105 43 50Z" />
+          <path d="M78 -5 94 -5 88 44 70 105 63 105 77 48Z" />
+        </svg>
+      )}
+      {notice && state.phase === "playing" && special?.kind !== "duel" && (
+        <p className="notice" role="status">
+          {notice}
         </p>
       )}
     </>
@@ -71,6 +102,8 @@ function react(event: TableEvent) {
       return playSound(drawSound);
     case "handsSwapped":
       return playSound(swapSound);
+    case "special":
+      return playSound({ fury: furySound, steal: stealSound, duel: duelSound, fog: fogSound }[event.kind]);
     case "drawAttack":
       return playSound(attackSound(attackPower(event.total)));
     case "caught":
@@ -102,6 +135,42 @@ function swapText({ playerId, withId }: Extract<TableEvent, { type: "handsSwappe
   const name = (id: string) => state.players[id]?.nickname ?? "";
   if (playerId === myId) return `Você trocou de mão com ${name(withId)}`;
   return `${name(playerId)} trocou de mão com ${withId === myId ? "você" : name(withId)}`;
+}
+
+function specialText({ kind, playerId, targetId }: Extract<TableEvent, { type: "special" }>, state: RoomState, myId: string) {
+  const mine = playerId === myId;
+  const who = mine ? "Você" : (state.players[playerId]?.nickname ?? "");
+  const target = state.players[targetId]?.nickname ?? "";
+  switch (kind) {
+    case "fury":
+      return `${who} descartou tudo que tinha em ${COLOR_NAMES[state.color as Color]}`;
+    case "steal":
+      return targetId === myId ? `${who} roubou uma carta sua` : `${who} roubou uma carta de ${target}`;
+    case "duel":
+      return `${who} duelou com ${targetId === myId ? "você" : target}`;
+    case "fog":
+      return "Neblina: ninguém vê o tamanho das mãos";
+  }
+}
+
+/** As duas cartas reveladas, lado a lado, e o resultado. */
+function Duel({ state, before, myId }: { state: RoomState; before: RoomState; myId: string }) {
+  const sides = [
+    { id: before.turnId, card: cardById(state.duelCardId)! },
+    { id: state.targetId, card: cardById(state.duelTargetCardId)! },
+  ];
+  const nameOf = (id: string) => (id === myId ? "Você" : (state.players[id]?.nickname ?? ""));
+  return (
+    <div className="duel" role="status">
+      {sides.map(({ id, card }) => (
+        <figure key={id} data-lost={state.duelLoserId === id}>
+          <figcaption>{nameOf(id)}</figcaption>
+          <CardFace card={card} />
+        </figure>
+      ))}
+      <p>{state.duelLoserId ? `${nameOf(state.duelLoserId)} compra ${cardsText(DUEL_PENALTY)}` : "Empate: ninguém compra"}</p>
+    </div>
+  );
 }
 
 const prefersStillness = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

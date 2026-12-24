@@ -1,4 +1,4 @@
-import { applyAction, CLASSIC_RULES, createDeck, createGame } from "../src/index.ts";
+import { applyAction, CLASSIC_RULES, createDeck, createGame, specialsOf } from "../src/index.ts";
 import type { Action, Card, Color, Game, Random, RoomRules } from "../src/index.ts";
 
 /** Gerador com semente (mulberry32), para repetir a mesma partida. */
@@ -26,7 +26,8 @@ export function table(setup: {
   next?: string[];
   rules?: Partial<RoomRules>;
 }): Game {
-  const deck = createDeck();
+  const rules = { ...CLASSIC_RULES, ...setup.rules };
+  const deck = createDeck(specialsOf(rules));
   const take = (name: string) => {
     const index = deck.findIndex((card) => nameOf(card) === name);
     if (index < 0) throw new Error(`Não há mais "${name}" no baralho`);
@@ -37,7 +38,7 @@ export function table(setup: {
   const next = (setup.next ?? []).map(take);
   const ids = hands.map((_, i) => String.fromCharCode(97 + i));
   return {
-    ...createGame(ids, { ...CLASSIC_RULES, ...setup.rules }, seeded(1)),
+    ...createGame(ids, rules, seeded(1)),
     players: ids.map((id, i) => ({ id, hand: hands[i]! })),
     turn: 0,
     drawPile: [...deck, ...next.reverse()],

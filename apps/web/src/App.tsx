@@ -92,7 +92,7 @@ function Screen({ room }: { room: GameRoom }) {
       {screen}
     </Effects>
   );
-  if (state.phase === "playing" && state.players[room.sessionId]!.cardCount > 0) {
+  if (state.phase === "playing" && (state.fog || state.players[room.sessionId]!.cardCount > 0)) {
     return withEffects(<Table room={room} state={state} />);
   }
   // Quem entra depois do fim não participou, então vai direto para a sala.

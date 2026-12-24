@@ -2,6 +2,7 @@ import { MAX_PLAYERS, MIN_PLAYERS, type RoomRules } from "@card-fury/rules";
 import { useState } from "react";
 import type { GameRoom, RoomState } from "./connection.ts";
 import { winsText } from "./labels.ts";
+import { SpecialsMenu } from "./Specials.tsx";
 import { RulesEditor, RulesSummary } from "./Rules.tsx";
 import { useRequest } from "./useRequest.ts";
 
@@ -52,6 +53,13 @@ export function Lobby({ room, state }: { room: GameRoom; state: RoomState }) {
         ) : (
           <RulesSummary rules={rules} />
         )}
+      </section>
+      <section>
+        <h2>Cartas exclusivas</h2>
+        <SpecialsMenu
+          rules={rules}
+          onChange={isHost ? (changes) => attempt(room.request("setRules", changes)) : undefined}
+        />
       </section>
       <footer className="bar">
         {refusal && <p role="alert">{refusal}</p>}

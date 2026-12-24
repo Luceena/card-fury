@@ -549,6 +549,88 @@ form .primary {
   rotate: 180deg;
 }
 
+.specials {
+  display: grid;
+  gap: 0.35rem;
+  text-align: left;
+}
+
+.specials label,
+.picker .specials li {
+  display: grid;
+  grid-template-columns: 3.2rem 1fr auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--raised);
+  clip-path: var(--cut);
+}
+
+.specials label:has(input) {
+  cursor: pointer;
+}
+
+.specials label:has(:focus-visible) {
+  outline: 3px solid var(--yellow);
+  outline-offset: -3px;
+}
+
+.specials label[data-on="false"] .card-face {
+  filter: brightness(0.6) saturate(0.6);
+}
+
+.picker .specials li {
+  grid-template-columns: 3.2rem 1fr;
+  padding: 0.5rem 0;
+}
+
+.special-text {
+  display: grid;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.special-text strong {
+  font: 900 1.4rem/1.1 var(--display);
+}
+
+.specials input {
+  appearance: none;
+  position: relative;
+  width: 3.2rem;
+  height: 1.8rem;
+  margin: 0;
+  background: var(--table);
+  outline: none;
+  cursor: pointer;
+}
+
+.specials input::before {
+  content: "";
+  position: absolute;
+  inset: 0.25rem auto 0.25rem 0.25rem;
+  width: 1.3rem;
+  background: var(--muted);
+  transition: translate 0.12s;
+}
+
+.specials input:checked {
+  background: var(--yellow);
+}
+
+.specials input:checked::before {
+  background: var(--ink);
+  translate: 1.4rem;
+}
+
+.center > .help {
+  position: absolute;
+  top: 0;
+  left: 0.6rem;
+  background: var(--table);
+  color: var(--muted);
+}
+
 .center > .leave,
 .center > .sound {
   position: absolute;
@@ -612,7 +694,7 @@ form .primary {
   font-size: 3rem;
 }
 
-.swap-notice {
+.notice {
   position: fixed;
   top: 42%;
   left: 50%;
@@ -627,7 +709,91 @@ form .primary {
   text-align: center;
   pointer-events: none;
   translate: -50% -50%;
-  animation: swap-notice 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: notice 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.duel {
+  position: fixed;
+  top: 44%;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem 1.5rem;
+  width: min(22rem, 92vw);
+  padding: 1rem 1.5rem 1.2rem;
+  background: var(--ink);
+  clip-path: var(--cut);
+  font: 800 1.4rem/1.1 var(--display);
+  text-align: center;
+  pointer-events: none;
+  translate: -50% -50%;
+  animation: notice 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.duel figure {
+  display: grid;
+  align-content: end;
+  gap: 0.5rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.duel .card-face {
+  animation: duel-flip 0.35s 0.6s ease-out backwards;
+}
+
+.duel figure[data-lost="true"] .card-face {
+  animation:
+    duel-flip 0.35s 0.6s ease-out backwards,
+    duel-lose 0.4s 1.4s ease-in forwards;
+}
+
+.duel p {
+  grid-column: 1 / -1;
+  color: var(--yellow);
+  font-size: 1.7rem;
+  animation: attack-text 4s 0.9s backwards;
+}
+
+/* A Fúria rasga a tela com as garras do verso das cartas. */
+.claws {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.claws path {
+  fill: var(--active);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  animation: claw 1.2s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+}
+
+.claws path:nth-child(2) {
+  animation-delay: 0.1s;
+}
+
+.claws path:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.picker {
+  max-height: calc(100dvh - 2rem);
+}
+
+.picker-options .gift {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  clip-path: none;
+}
+
+.picker-options:has(.gift) {
+  grid-template-columns: repeat(4, 1fr);
 }
 
 /* Impacto das cartas de compra. --power vai de 0 (+2) a 1 (+12 ou mais). */
@@ -933,9 +1099,36 @@ form .primary {
   }
 }
 
-@keyframes swap-notice {
+@keyframes notice {
   from {
     transform: translateX(-60vw) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes duel-flip {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes duel-lose {
+  to {
+    transform: rotate(-9deg) translateY(0.5rem) scale(0.86);
+    filter: brightness(0.5);
+  }
+}
+
+@keyframes claw {
+  0% {
+    clip-path: inset(0 0 100% 0);
+  }
+  30%,
+  70% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+  100% {
     opacity: 0;
   }
 }
@@ -1054,7 +1247,8 @@ form .primary {
   .gain {
     animation: gain 1.6s steps(1, end) forwards !important;
   }
-  .reaction {
+  .reaction,
+  .claws path {
     animation: none !important;
   }
   /* Sem movimento, o impacto vira só o número e o texto por um instante. */

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyAction, canPlay, COLORS, createGame, DECK_SIZE, ROOM_RULE_OPTIONS, tableOf } from "../src/index.ts";
+import { applyAction, canPlay, CLASSIC_RULES, COLORS, createDeck, createGame, ROOM_RULE_OPTIONS, SPECIAL_KINDS, specialsOf, tableOf } from "../src/index.ts";
 import type { Action, Game, Random, RoomRules } from "../src/index.ts";
 import { seeded } from "./helpers.ts";
 
@@ -12,7 +12,7 @@ const setups = ROOM_RULE_OPTIONS.stacking.flatMap((stacking) =>
       ROOM_RULE_OPTIONS.handSize.flatMap((handSize) =>
         ROOM_RULE_OPTIONS.lastCardPenalty.map(
           // O tempo por jogada é contado pelo servidor e não muda as regras.
-          (lastCardPenalty): RoomRules => ({ stacking, draw, swapHands, handSize, lastCardPenalty, turnSeconds: 0 }),
+          (lastCardPenalty): RoomRules => ({ ...CLASSIC_RULES, stacking, draw, swapHands, handSize, lastCardPenalty, turnSeconds: 0 }),
         ),
       ),
     ),
@@ -39,27 +39,33 @@ function choose(game: Game, random: Random): Action {
   );
   if (playable.length > 0) {
     const targetId = pick(game.players.filter((p) => p !== player)).id;
-    return { type: "play", playerId: player.id, cardId: pick(playable).id, color: pick(COLORS), targetId };
+    const { id: cardId } = pick(playable);
+    const giftId = player.hand.find(({ id }) => id !== cardId)?.id;
+    return { type: "play", playerId: player.id, cardId, color: pick(COLORS), targetId, giftId };
   }
   return { type: "draw", playerId: player.id };
 }
 
 function check(game: Game) {
   const cards = [...game.drawPile, ...game.discardPile, ...game.players.flatMap((p) => p.hand)];
-  if (cards.length !== DECK_SIZE || new Set(cards.map((c) => c.id)).size !== DECK_SIZE) {
+  const size = createDeck(specialsOf(game.rules)).length;
+  if (cards.length !== size || new Set(cards.map((c) => c.id)).size !== size) {
     throw new Error("Carta perdida ou duplicada");
   }
   if (!game.players[game.turn]) throw new Error("Vez de ninguém");
-  if (!game.rules.stacking && game.pendingDraw > 0) throw new Error("Acumulou com a opção desligada");
+  if (!game.rules.stacking && !game.rules.mirror && game.pendingDraw > 0) throw new Error("Acumulou com a opção desligada");
 }
 
 test(`${setups.length * 5 * GAMES_PER_SETUP} partidas terminam sem perder nem duplicar cartas`, () => {
   let seed = 0;
   let finished = 0;
-  for (const rules of setups) {
+  for (const setup of setups) {
     for (let players = 2; players <= 6; players++) {
       for (let i = 0; i < GAMES_PER_SETUP; i++) {
         const random = seeded(seed++);
+        // As 32 combinações de cartas exclusivas se revezam entre as partidas.
+        const specials = Object.fromEntries(SPECIAL_KINDS.map((kind, bit) => [kind, ((seed >> bit) & 1) === 1]));
+        const rules: RoomRules = { ...setup, ...specials };
         let game = createGame([..."abcdef"].slice(0, players), rules, random);
         for (let step = 0; game.winnerId === null; step++) {
           if (step > MAX_ACTIONS) throw new Error(`A partida ${seed} não termina: ${JSON.stringify(rules)}`);
